@@ -42,9 +42,6 @@ newtype Parser alpha = Parser
  -
  - -}
 
-enumerate :: [a] -> [(Int, a)]
-enumerate = zip [0..]
-
 
 parserOfChar :: Char -> Parser Char
 parserOfChar ch = Parser f where
@@ -54,9 +51,29 @@ parserOfChar ch = Parser f where
     | otherwise   = Left  (ParserError $ "Expected character " ++ [ch] ++ ", received: " ++ [first])
 
 
+{-
+ - OK, sure we can parse a char. Then what?
+ - What about a number? `true`? `null`?
+ - In other words after a successful parse we want to transform the result into
+ - something useful.
+ -
+ - Parser Char -> Parser Bool
+ -
+ - In some sense, we're trying to transform whatever's inside,
+ - given that we have a Char -> Bool!
+ -
+ - fmap can do that, but we have to show that Parser is a Functor:
+ - ghci> :t fmap  
+ - fmap :: Functor f => (a -> b) -> f a -> f b
+ -
+ - -}
 
-
-
-
+instance Functor Parser where
+  fmap innerFunc (Parser parserFunc) = Parser newFunc
+    where
+      newFunc str =
+        case parserFunc str of
+          Right (rest, ch) -> Right (rest, innerFunc ch)
+          Left pe          -> Left pe
 
 
