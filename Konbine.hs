@@ -1,5 +1,7 @@
 module Konbine where
 
+import Control.Applicative
+
 {-
  -
  - A parser that can parse something of type alpha,
@@ -125,3 +127,59 @@ instance Applicative Parser where
       (rest', current) <- parserFunc2 rest
       Right (rest', curriedResultCombiner current)
 
+{-
+ - Honestly I still don't know how from first principles can
+ - we think of using this, but apparantly we can finally:
+ -
+ - -}
+
+
+-- parserOfWord :: [Char] -> Parser [Char]
+parserOfWord :: String -> Parser String
+-- parserOfWord word = sequenceA $ map parserOfChar word
+parserOfWord = traverse parserOfChar -- thank you hlint
+
+
+{-
+ - Nice! But what happens when we actually want to parse
+ - `true` and `false`?
+ -
+ - In the imperative flavour we would do:
+ -
+ - prevParserStateCapture = parserState
+ -
+ - if prevParserStateCapture.currChar == 't':
+ -   try parsing "rue"
+ - else if prevParserStateCapture.currChar == 'f':
+ -   try parsing "alse"
+ - else:
+ -   fail
+ -
+ - Basically:
+ - parseJsonBool = fmap (<some fn>) $ 
+ -   (tryWhateverSuccesses (parserOfWord "true") (parserOfWord "false"))
+ -
+ - And lo and behold, I fish out `Alternative`:
+ -
+ - ghci> Just 3 <|> Just 1 <|> Nothing <|> Just 6
+ - Just 3
+ - ghci> Nothing <|> Just 1 <|> Nothing <|> Just 6
+ - Just 1
+ - ghci> Nothing <|> Nothing <|> Nothing
+ - Nothing
+ - ghci> :info Maybe
+ - ...
+ - instance Applicative Maybe
+ -   -- Defined in `ghc-internal-9.1003.0:GHC.Internal.Base'
+ -
+ - It takes the first succeeding case and propagates it down.
+ -
+ - -}
+
+instance Alternative Parser where
+  empty = Parser $ \input -> Left (ParserError "No alternative succeeded") -- Failure case
+  (Parser p1) <|> (Parser p2) = Parser $
+    \input ->
+      case p1 input of
+        result@(Right _) -> result
+        Left _           -> p2 input
