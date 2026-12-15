@@ -76,4 +76,52 @@ instance Functor Parser where
           Right (rest, ch) -> Right (rest, innerFunc ch)
           Left pe          -> Left pe
 
+{-
+ - OK, but parsing a bool requires parsing either `true`
+ - or `false`. All of them are not one character...
+ -
+ - We have:
+ - Char -> Parser Char
+ -
+ - What about:
+ - String -> Parser String?
+ - Note this is equal to [Char] -> Parser [Char].
+ - Piecing together whatever we have can bring us this far:
+ -
+ - [Char] -> [Parser Char].
+ -
+ - In the imperative flavour we would do:
+ -
+ - consumeCharOrFail('t') # if fail: return err or something
+ - consumeCharOrFail('r') # same
+ - consumeCharOrFail('u') # same
+ - consumeCharOrFail('e') # same
+ -
+ - The [Parser Char] list represents this.
+ - So how do we apply this sequentially, or, represent this whole thing as
+ - ONE Parser?
+ -
+ - Applicative does that for us, some examples here:
+ -
+ - ghci> (*) <$> Just 100 <*> Just 2
+ - Just 200
+ - ghci> (*) <$> Nothing <*> Just 4
+ - Nothing
+ -
+ - This conceptually maps to how we'll probably use the power of Applicative:
+ - (someParser <$> parserResult1) <*> parserResult2
+ -
+ - (,,,) <$> somethingGivingResult1 <*> somethingGivingResult2
+ -    <*> somethingGivingResult3 <*> somethingGivingResult4
+ - would give (result1, result2, result3, result4) - something like that.
+ -
+ - -}
+
+instance Applicative Parser where
+  pure identityResult = Parser (\input -> Right (input, identityResult))
+  (Parser parserFunc1) <*> (Parser parserFunc2) = Parser $
+    \input -> do
+      (rest, curriedResultCombiner) <- parserFunc1 input
+      (rest', current) <- parserFunc2 rest
+      Right (rest', curriedResultCombiner current)
 
