@@ -1,18 +1,38 @@
 module JsonParser where
 
 import Konbine
-import Data.Map (Map, fromList)
+import Data.List (intercalate)
+import Data.Map (Map, fromList, toList)
+import Data.Maybe (fromJust)
+import Text.Read (readMaybe)
 import qualified Data.Map as Map
-import Control.Applicative ((<|>))
+import Control.Applicative
 
 data JsonValue
   = JsonNull
-  | JsonNumber Integer
+  | JsonNumber Double
   | JsonBool Bool
   | JsonString String
   | JsonArray [JsonValue]
   | JsonObject (Map String JsonValue)
-  deriving (Show, Eq)
+  deriving (Eq)
+
+instance Show JsonValue where
+  show JsonNull         = "null"
+  show (JsonNumber num) = show num
+  show (JsonBool True)  = "true"
+  show (JsonBool False) = "false"
+  show (JsonString str) = show str
+  show (JsonArray lst)  =
+    "["
+    ++ (intercalate "," $ map show lst)
+    ++ "]"
+  show (JsonObject obj) =
+    "{"
+    ++ (intercalate "," $ map showPair (Map.toList obj))
+    ++ "}"
+      where
+        showPair (k, v) = show k ++ ": " ++ show v
 
 
 parseJsonValue :: Parser JsonValue
@@ -37,7 +57,27 @@ parseJsonBool =
 
 parseJsonNumber :: Parser JsonValue
 parseJsonNumber =
-  fmap (JsonNumber . read) (parserOfNumber <* consumeWhitespace)
+  -- fmap (JsonNumber . read) (parserOfNumber <* consumeWhitespace)
+  collector <$> optional (parserOfChar '-')
+  <*> parserOfNumber
+  <*> optional (parserOfChar '.' *> parserOfDigits)
+  <*> optional
+    ((parserOfChar 'e' <|> parserOfChar 'E')
+    *> (f <$> optional (parserOfChar '+' <|> parserOfChar '-'))
+    <*> parserOfDigits)
+  <* consumeWhitespace
+  where
+    f Nothing = id
+    f (Just signChar) = (signChar :)
+
+    collector optSign num optFrac optExpo =
+      JsonNumber $ fromJust $ readMaybe stringifiedNumber
+        where
+          stringifiedNumber =
+            (maybe "" (:"") optSign)
+              ++ num
+              ++ (maybe "" ('.':) optFrac)
+              ++ (maybe "" ('e':) optExpo)
 
 
 parseJsonString :: Parser JsonValue

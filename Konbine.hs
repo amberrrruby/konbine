@@ -272,7 +272,7 @@ consumeWhile pred = Parser $ \input ->
   Right (rest, literal)
 
 
-parserOfNumber :: Parser String
+-- parserOfNumber :: Parser String
 -- parserOfNumber = consumeWhile isDigit
 
 {-
@@ -289,12 +289,27 @@ parserOfNumber :: Parser String
  - -}
 
 
-parserOfNumber = Parser $ \input ->
+parserOfDigits :: Parser String
+parserOfDigits = Parser $ \input ->
   let (Parser p) = consumeWhile isDigit in
     case p input of
       Right (rest, parsed) | null parsed -> Left (ParserError "Failed to parse number")
       result@(Right (rest, parsed))      -> result
       err@(Left _)                       -> err
+
+
+parseNonZeroDigit :: Parser Char
+parseNonZeroDigit = Parser f where
+  f (ch : rest)
+    | not $ isDigit ch = Left (ParserError "expected a digit")
+    | ch == '0'        = Left (ParserError "expected a non-zero")
+    | otherwise        = Right (rest, ch)
+
+
+-- NOTE: made this a stricter version: no trailing zeros
+parserOfNumber :: Parser String
+parserOfNumber = (const "0" <$> parserOfChar '0')
+  <|> ((:) <$> parseNonZeroDigit <*> consumeWhile isDigit)
 
 
 -- NOTE: This simply matches the first closing!
