@@ -1,6 +1,7 @@
 module JsonParser where
 
 import Konbine
+import Data.Char (isDigit)
 import Data.List (intercalate)
 import Data.Map (Map, fromList, toList)
 import Data.Maybe (fromJust)
@@ -35,6 +36,54 @@ instance Show JsonValue where
         showPair (k, v) = show k ++ ": " ++ show v
 
 
+------------------------------------
+---------  HELPERS  ----------------
+------------------------------------
+
+consumeDigits :: Parser String
+consumeDigits = Parser $ \input ->
+  let (Parser p) = consumeWhile isDigit in
+    case p input of
+      Right (rest, parsed) | null parsed -> Left (ParserError "Failed to parse number")
+      result@(Right (rest, parsed))      -> result
+      err@(Left _)                       -> err
+
+
+parseNonZeroDigit :: Parser Char
+parseNonZeroDigit = Parser f where
+  f input@(ch : rest)
+    | not $ isDigit ch = Left (ParserError "expected a digit")
+    | ch == '0'        = Left (ParserError "expected a non-zero")
+    | input == []      = Left (ParserError "expected a digit")
+    | otherwise        = Right (rest, ch)
+
+
+-- NOTE: made this a stricter version: no trailing zeros
+consumeNumber :: Parser String
+consumeNumber = (const "0" <$> consumeChar '0')
+  <|> ((:) <$> parseNonZeroDigit <*> consumeWhile isDigit)
+
+
+-- NOTE: This simply matches the first closing!
+-- This won't work: "[true, [false, [1337]]]"
+--                    ^^^^^^^^^^^^^^^^^^^
+--                    it just takes this!
+
+parseSurrounding :: Char -> Char -> Parser String
+parseSurrounding leftSurr rightSurr =
+  consumeChar leftSurr *> consumeWhile (/= rightSurr) <* consumeChar rightSurr
+
+
+parseStringLiteral :: Parser String
+parseStringLiteral =
+  parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeWhitespace
+
+
+------------------------------------
+------------------------------------
+------------------------------------
+
+
 parseJsonValue :: Parser JsonValue
 parseJsonValue = consumeWhitespace *> -- No one took care of the initial whitespace, we address it here.
   (parseJsonNull
@@ -46,25 +95,25 @@ parseJsonValue = consumeWhitespace *> -- No one took care of the initial whitesp
 
 
 parseJsonNull :: Parser JsonValue
-parseJsonNull = fmap (const JsonNull) (parserOfWord "null" <* consumeWhitespace)
+parseJsonNull = fmap (const JsonNull) (consumeString "null" <* consumeWhitespace)
 
 
 parseJsonBool :: Parser JsonValue
 parseJsonBool =
-  fmap (const (JsonBool True)) (parserOfWord "true" <* consumeWhitespace)
-  <|> fmap (const (JsonBool False)) (parserOfWord "false" <* consumeWhitespace)
+  fmap (const (JsonBool True)) (consumeString "true" <* consumeWhitespace)
+  <|> fmap (const (JsonBool False)) (consumeString "false" <* consumeWhitespace)
 
 
 parseJsonNumber :: Parser JsonValue
 parseJsonNumber =
-  -- fmap (JsonNumber . read) (parserOfNumber <* consumeWhitespace)
-  collector <$> optional (parserOfChar '-')
-  <*> parserOfNumber
-  <*> optional (parserOfChar '.' *> parserOfDigits)
+  -- fmap (JsonNumber . read) (consumeNumber <* consumeWhitespace)
+  collector <$> optional (consumeChar '-')
+  <*> consumeNumber
+  <*> optional (consumeChar '.' *> consumeDigits)
   <*> optional
-    ((parserOfChar 'e' <|> parserOfChar 'E')
-    *> (f <$> optional (parserOfChar '+' <|> parserOfChar '-'))
-    <*> parserOfDigits)
+    ((consumeChar 'e' <|> consumeChar 'E')
+    *> (f <$> optional (consumeChar '+' <|> consumeChar '-'))
+    <*> consumeDigits)
   <* consumeWhitespace
   where
     f Nothing = id
@@ -87,18 +136,18 @@ parseJsonString =
 
 parseJsonArray :: Parser JsonValue
 parseJsonArray =
-  fmap JsonArray (parserOfChar '[' *> consumeWhitespace *> parserOfElements parseJsonValue ',' <* consumeWhitespace <* parserOfChar ']' <* consumeWhitespace)
+  fmap JsonArray (consumeChar '[' *> consumeWhitespace *> consumeElementsSeparatedBy parseJsonValue ',' <* consumeWhitespace <* consumeChar ']' <* consumeWhitespace)
 
 
 parseJsonKeyValuePair :: Parser (String, JsonValue)
 parseJsonKeyValuePair =
   (,) <$>
-    (parseStringLiteral <* parserOfChar ':' <* consumeWhitespace)
+    (parseStringLiteral <* consumeChar ':' <* consumeWhitespace)
     <*> parseJsonValue
 
 
 
 parseJsonObject :: Parser JsonValue
 parseJsonObject =
-  fmap (JsonObject . Map.fromList) (parserOfChar '{' *> consumeWhitespace *> parserOfElements parseJsonKeyValuePair ',' <* consumeWhitespace <* parserOfChar '}' <* consumeWhitespace)
+  fmap (JsonObject . Map.fromList) (consumeChar '{' *> consumeWhitespace *> consumeElementsSeparatedBy parseJsonKeyValuePair ',' <* consumeWhitespace <* consumeChar '}' <* consumeWhitespace)
 

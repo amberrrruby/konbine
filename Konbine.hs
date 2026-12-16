@@ -1,7 +1,7 @@
 module Konbine where
 
 import Control.Applicative
-import Data.Char (isDigit, isSpace)
+import Data.Char (isSpace)
 
 {-
  -
@@ -46,8 +46,8 @@ newtype Parser alpha = Parser
  - -}
 
 
-parserOfChar :: Char -> Parser Char
-parserOfChar ch = Parser f where
+consumeChar :: Char -> Parser Char
+consumeChar ch = Parser f where
   f []            = Left  (ParserError "End of string")
   f (first : rest)
     | first == ch = Right (rest, first)
@@ -135,10 +135,10 @@ instance Applicative Parser where
  - -}
 
 
--- parserOfWord :: [Char] -> Parser [Char]
-parserOfWord :: String -> Parser String
--- parserOfWord word = sequenceA $ map parserOfChar word
-parserOfWord = traverse parserOfChar -- thank you hlint
+-- consumeString :: [Char] -> Parser [Char]
+consumeString :: String -> Parser String
+-- consumeString word = sequenceA $ map consumeChar word
+consumeString = traverse consumeChar -- thank you hlint
 
 
 {-
@@ -158,7 +158,7 @@ parserOfWord = traverse parserOfChar -- thank you hlint
  -
  - Basically:
  - parseJsonBool = fmap (<some fn>) $ 
- -   (tryWhateverSuccesses (parserOfWord "true") (parserOfWord "false"))
+ -   (tryWhateverSuccesses (consumeString "true") (consumeString "false"))
  -
  - And lo and behold, I fish out `Alternative`:
  -
@@ -229,7 +229,7 @@ instance Alternative Parser where
 {-
 parseSurrounding :: String -> String -> Parser String
 parseSurrounding leftSurr rightSurr =
-  (parserOfWord leftSurr) *> literalParser <* (parserOfWord rightSurr)
+  (consumeString leftSurr) *> literalParser <* (consumeString rightSurr)
     where
       literalParser :: Parser String
       literalParser = _uhhhh
@@ -287,39 +287,6 @@ consumeWhile pred = Parser $ \input ->
  - and in our case, if it's empty, it means it failed!
  -
  - -}
-
-
-parserOfDigits :: Parser String
-parserOfDigits = Parser $ \input ->
-  let (Parser p) = consumeWhile isDigit in
-    case p input of
-      Right (rest, parsed) | null parsed -> Left (ParserError "Failed to parse number")
-      result@(Right (rest, parsed))      -> result
-      err@(Left _)                       -> err
-
-
-parseNonZeroDigit :: Parser Char
-parseNonZeroDigit = Parser f where
-  f (ch : rest)
-    | not $ isDigit ch = Left (ParserError "expected a digit")
-    | ch == '0'        = Left (ParserError "expected a non-zero")
-    | otherwise        = Right (rest, ch)
-
-
--- NOTE: made this a stricter version: no trailing zeros
-parserOfNumber :: Parser String
-parserOfNumber = (const "0" <$> parserOfChar '0')
-  <|> ((:) <$> parseNonZeroDigit <*> consumeWhile isDigit)
-
-
--- NOTE: This simply matches the first closing!
--- This won't work: "[true, [false, [1337]]]"
---                    ^^^^^^^^^^^^^^^^^^^
---                    it just takes this!
-
-parseSurrounding :: Char -> Char -> Parser String
-parseSurrounding leftSurr rightSurr =
-  parserOfChar leftSurr *> consumeWhile (/= rightSurr) <* parserOfChar rightSurr
 
 
 {-
@@ -388,16 +355,32 @@ parseSurrounding leftSurr rightSurr =
 -- NOTE: Currently my decision is: let the users of the primitives here take care of whitespaces themselves.
 -- So parserOfNumber here won't take care of that. parseJsonNumber should.
 
-consumeWhitespace :: Parser String
-consumeWhitespace = consumeWhile isSpace
+consumeWhitespace :: Parser ()
+consumeWhitespace = (const ()) <$> consumeWhile isSpace
 
 
-parseStringLiteral :: Parser String
-parseStringLiteral =
-  parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeWhitespace
+-- Basically: `lexeme p` returns a similar parser
+--   but it is responsible for trailing spaces!
+consumeLexeme :: Parser a -> Parser () -> Parser a
+consumeLexeme parser whitespaceConsumer =
+  parser <* whitespaceConsumer
 
 
-parserOfElements :: Parser alpha -> Char -> Parser [alpha]
-parserOfElements p delim =
-  (:) <$> p <*> many (parserOfChar delim *> consumeWhitespace *> p) -- The idiom I had to learn...
+consumeSymbol :: String -> Parser String
+consumeSymbol word = consumeLexeme (consumeString word) consumeWhitespace
+
+
+
+consumeElementsSeparatedBy :: Parser alpha -> Char -> Parser [alpha]
+consumeElementsSeparatedBy p delim =
+  (:) <$> p <*> many (consumeChar delim *> consumeWhitespace *> p) -- The idiom I had to learn...
   <|> pure [] -- The no-element case.
+
+
+expectEndOfInput :: Parser ()
+expectEndOfInput = Parser $ \input ->
+  if null input then
+    Right ("", ())
+  else
+    Left (ParserError ("Expected end of file, got " ++ input))
+
