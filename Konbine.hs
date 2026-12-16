@@ -1,7 +1,7 @@
 module Konbine where
 
 import Control.Applicative
-import Data.Char (isDigit)
+import Data.Char (isDigit, isSpace)
 
 {-
  -
@@ -304,7 +304,7 @@ parserOfNumber = Parser $ \input ->
 
 parseSurrounding :: Char -> Char -> Parser String
 parseSurrounding leftSurr rightSurr =
-  (parserOfChar leftSurr) *> (consumeWhile (/= rightSurr)) <* (parserOfChar rightSurr)
+  parserOfChar leftSurr *> consumeWhile (/= rightSurr) <* parserOfChar rightSurr
 
 
 {-
@@ -357,8 +357,27 @@ parseSurrounding leftSurr rightSurr =
  -
  - -}
 
+
+{-
+ - Addressing whitespaces.
+ - We'll handle it this way:
+ -
+ - [  123,  456   , [789]  ]
+ - |-||-||-||----|  |   |-|
+ -                || |-|   |
+ -
+ - aka. each token takes care of its trailing whitespaces.
+ -
+ - -}
+
+-- NOTE: Currently my decision is: let the users of the primitives here take care of whitespaces themselves.
+-- So parserOfNumber here won't take care of that. parseJsonNumber should.
+
+consumeWhitespace :: Parser String
+consumeWhitespace = consumeWhile isSpace
+
+
 parserOfElements :: Parser alpha -> Char -> Parser [alpha]
 parserOfElements p delim =
-  (:) <$> p <*> many ((parserOfChar delim) *> p) -- The idiom I had to learn...
+  (:) <$> p <*> many (parserOfChar delim *> consumeWhitespace *> p) -- The idiom I had to learn...
   <|> pure [] -- The no-element case.
-

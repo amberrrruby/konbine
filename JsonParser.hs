@@ -16,35 +16,36 @@ data JsonValue
 
 
 parseJsonValue :: Parser JsonValue
-parseJsonValue = parseJsonNull
-  <|> parseJsonBool
-  <|> parseJsonNumber
-  <|> parseJsonString
-  <|> parseJsonArray
+parseJsonValue = consumeWhitespace *> -- No one took care of the initial whitespace, we address it here.
+  (parseJsonNull
+    <|> parseJsonBool
+    <|> parseJsonNumber
+    <|> parseJsonString
+    <|> parseJsonArray)
 
 
 parseJsonNull :: Parser JsonValue
-parseJsonNull = fmap (\_ -> JsonNull) (parserOfWord "null")
+parseJsonNull = fmap (const JsonNull) (parserOfWord "null" <* consumeWhitespace)
 
 
 parseJsonBool :: Parser JsonValue
 parseJsonBool =
-  (fmap (\_ -> JsonBool True) (parserOfWord "true"))
-  <|> (fmap (\_ -> JsonBool False) (parserOfWord "false"))
+  fmap (const (JsonBool True)) (parserOfWord "true" <* consumeWhitespace)
+  <|> fmap (const (JsonBool False)) (parserOfWord "false" <* consumeWhitespace)
 
 
 parseJsonNumber :: Parser JsonValue
 parseJsonNumber =
-  fmap (JsonNumber . read) parserOfNumber
+  fmap (JsonNumber . read) (parserOfNumber <* consumeWhitespace)
 
 
 parseJsonString :: Parser JsonValue
 parseJsonString =
-  fmap JsonString $
-  (parseSurrounding '"' '"') <|> (parseSurrounding '\'' '\'')
+  fmap JsonString
+    (parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeWhitespace)
 
 
 parseJsonArray :: Parser JsonValue
 parseJsonArray =
-  fmap JsonArray (parserOfChar '[' *> parserOfElements parseJsonValue ',' <* parserOfChar ']')
+  fmap JsonArray (parserOfChar '[' *> consumeWhitespace *> parserOfElements parseJsonValue ',' <* consumeWhitespace <* parserOfChar ']' <* consumeWhitespace)
 
