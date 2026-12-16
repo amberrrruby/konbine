@@ -1,6 +1,7 @@
 module Konbine where
 
 import Control.Applicative
+import Data.Char (isDigit)
 
 {-
  -
@@ -183,3 +184,121 @@ instance Alternative Parser where
       case p1 input of
         result@(Right _) -> result
         Left _           -> p2 input
+
+
+{-
+ -
+ - OK now cool, if we can combine a sequence of parsers into
+ - one parser, surely we can do something like:
+ -
+ - * consume an opening bracket
+ - * consume whatever's inside
+ - * wait and consume a pairing closing bracket
+ -
+ - Or, whatever we'll be doing next that's relevant:
+ -
+ -    "never gonna give you up"
+ - 1. ^ consume this
+ - 2.  ^^^^^^^^^^^^^^^^^^^^^^^ consume whatever this is
+ - 3.       then consume this ^
+ -
+ - Applicative provides us with this:
+ -
+ - ghci> (*) <$> Just 5 <*> Just 6
+ - Just 30
+ - ghci> Just 5 <* Just 6
+ - Just 5
+ - ghci> Just 5 *> Just 6
+ - Just 6
+ - ghci> Just 5 *> Nothing
+ - Nothing
+ - ghci> Just 5 <* Nothing
+ - Nothing
+ -
+ - ghci> (++) <$> Just "(" *> Just "stuff" <* Just ")"
+ - Just "stuff"
+ - ghci> (++) <$> Nothing *> Just "stuff" <* Just ")"
+ - Nothing
+ -
+ - It's now clear how can this tool help us in parsing a string literal.
+ -
+ -
+ -
+ - -}
+
+{-
+parseSurrounding :: String -> String -> Parser String
+parseSurrounding leftSurr rightSurr =
+  (parserOfWord leftSurr) *> literalParser <* (parserOfWord rightSurr)
+    where
+      literalParser :: Parser String
+      literalParser = _uhhhh
+-}
+
+{-
+ - Right - how do we continuously parse until some condition fails?
+ -
+ - In the imperative flavour, if we're parsing simply positive integers:
+ -
+ - currDigitLiteral = ""
+ - while parser.currChar().isDigit():
+ -   currDigitLiteral += parser.currChar()
+ -   parser.advance()
+ - currDigit = int(currDigitLiteral)
+ -
+ - It looks like `takeWhile` - "take" chars "while" it's a digit.
+ - But it throws away whatever's left behind!
+ - What about `dropWhile`? Good news, it throws away whatever's in front, but keeps whatever's behind.
+ -
+ - ghci> takeWhile (\x -> x `mod` 2 == 1) [3,1,4,1,5,9]
+ - [3,1]
+ - ghci> dropWhile (\x -> x `mod` 2 == 1) [3,1,4,1,5,9]
+ - [4,1,5,9]
+ -
+ - We kind of need both - and `span` is the way to go:
+ - ghci> span (\x -> x `mod` 2 == 1) [3,1,4,1,5,9]
+ - ([3,1],[4,1,5,9])
+ -
+ - (Why call it `span`? Why not `partition` or something? No idea...)
+ -
+ - So we could first use `span` to partition the char stream, then pass them into the parser respectively.
+ -
+ - -}
+
+
+consumeWhile :: (Char -> Bool) -> Parser String
+consumeWhile pred = Parser $ \input ->
+  let (literal, rest) = span pred input in
+  Right (rest, literal)
+
+
+parserOfNumber :: Parser String
+-- parserOfNumber = consumeWhile isDigit
+
+{-
+ - But:
+ -
+ - ghci> runParser parseJsonValue "123"
+ - Right ("",JsonNumber 123)
+ - ghci> runParser parseJsonValue "'123'"
+ - Right ("'123'",JsonNumber *** Exception: Prelude.read: no parse
+ -
+ - It might parse nothing! Parsing "qwerty" would give Right ("qwerty", ""),
+ - and in our case, if it's empty, it means it failed!
+ -
+ - -}
+
+
+parserOfNumber = Parser $ \input ->
+  let (Parser p) = consumeWhile isDigit in
+    case p input of
+      Right (rest, parsed) | null parsed -> Left (ParserError "Failed to parse number")
+      result@(Right (rest, parsed))      -> result
+      err@(Left _)                       -> err
+
+
+parseSurrounding :: Char -> Char -> Parser String
+parseSurrounding leftSurr rightSurr =
+  (parserOfChar leftSurr) *> (consumeWhile (/= rightSurr)) <* (parserOfChar rightSurr)
+
+

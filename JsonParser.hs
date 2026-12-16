@@ -14,6 +14,14 @@ data JsonValue
   | JsonObject (Map String JsonValue)
   deriving (Show, Eq)
 
+
+parseJsonValue :: Parser JsonValue
+parseJsonValue = parseJsonNull
+  <|> parseJsonBool
+  <|> parseJsonNumber
+  <|> parseJsonString
+
+
 parseJsonNull :: Parser JsonValue
 parseJsonNull = fmap (\_ -> JsonNull) (parserOfWord "null")
 
@@ -24,3 +32,12 @@ parseJsonBool =
   <|> (fmap (\_ -> JsonBool False) (parserOfWord "false"))
 
 
+parseJsonNumber :: Parser JsonValue
+parseJsonNumber =
+  fmap (JsonNumber . read) parserOfNumber
+
+
+parseJsonString :: Parser JsonValue
+parseJsonString =
+  fmap JsonString $
+  (parseSurrounding '"' '"') <|> (parseSurrounding '\'' '\'')
