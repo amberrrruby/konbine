@@ -377,6 +377,11 @@ consumeWhitespace :: Parser String
 consumeWhitespace = consumeWhile isSpace
 
 
+parseStringLiteral :: Parser String
+parseStringLiteral =
+  parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeWhitespace
+
+
 parserOfElements :: Parser alpha -> Char -> Parser [alpha]
 parserOfElements p delim =
   (:) <$> p <*> many (parserOfChar delim *> consumeWhitespace *> p) -- The idiom I had to learn...

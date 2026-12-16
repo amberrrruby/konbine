@@ -1,7 +1,7 @@
 module JsonParser where
 
 import Konbine
-import Data.Map (Map)
+import Data.Map (Map, fromList)
 import qualified Data.Map as Map
 import Control.Applicative ((<|>))
 
@@ -21,7 +21,8 @@ parseJsonValue = consumeWhitespace *> -- No one took care of the initial whitesp
     <|> parseJsonBool
     <|> parseJsonNumber
     <|> parseJsonString
-    <|> parseJsonArray)
+    <|> parseJsonArray
+    <|> parseJsonObject)
 
 
 parseJsonNull :: Parser JsonValue
@@ -41,11 +42,23 @@ parseJsonNumber =
 
 parseJsonString :: Parser JsonValue
 parseJsonString =
-  fmap JsonString
-    (parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeWhitespace)
+  fmap JsonString parseStringLiteral
 
 
 parseJsonArray :: Parser JsonValue
 parseJsonArray =
   fmap JsonArray (parserOfChar '[' *> consumeWhitespace *> parserOfElements parseJsonValue ',' <* consumeWhitespace <* parserOfChar ']' <* consumeWhitespace)
+
+
+parseJsonKeyValuePair :: Parser (String, JsonValue)
+parseJsonKeyValuePair =
+  (,) <$>
+    (parseStringLiteral <* parserOfChar ':' <* consumeWhitespace)
+    <*> parseJsonValue
+
+
+
+parseJsonObject :: Parser JsonValue
+parseJsonObject =
+  fmap (JsonObject . Map.fromList) (parserOfChar '{' *> consumeWhitespace *> parserOfElements parseJsonKeyValuePair ',' <* consumeWhitespace <* parserOfChar '}' <* consumeWhitespace)
 
