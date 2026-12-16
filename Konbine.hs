@@ -365,7 +365,7 @@ consumeOneOrMoreCharsWhile pred = Parser $ \input ->
 -- WARN: won't fail!
 consumeZeroOrOneCharThat :: (Char -> Bool) -> Parser (Maybe Char)
 consumeZeroOrOneCharThat pred = Parser $ \input@(ch : rest) ->
-  if null input || not $ pred ch
+  if null input || (not $ pred ch)
   then Right (input, Nothing)
   else Right (rest, Just ch)
 
@@ -373,24 +373,50 @@ consumeZeroOrOneCharThat pred = Parser $ \input@(ch : rest) ->
 -- NOTE: Currently my decision is: let the users of the primitives here take care of whitespaces themselves.
 -- So parserOfNumber here won't take care of that. parseJsonNumber should.
 
-consumeWhitespace :: Parser ()
-consumeWhitespace = (const ()) <$> consumeZeroOrMoreCharsWhile isSpace
+consumeOptionalWhitespace :: Parser ()
+consumeOptionalWhitespace = (const ()) <$> consumeZeroOrMoreCharsWhile isSpace
+
+
+consumeEnforcedWhitespace :: Parser ()
+consumeEnforcedWhitespace = (const ()) <$> consumeOneOrMoreCharsWhile isSpace
 
 
 -- Basically: `lexeme p` returns a similar parser
---   but it is responsible for trailing spaces!
+--   but it is responsible for trailing <whatever>
 consumeLexeme :: Parser a -> Parser () -> Parser a
-consumeLexeme parser whitespaceConsumer =
-  parser <* whitespaceConsumer
+consumeLexeme parser trailingConsumer =
+  parser <* trailingConsumer
 
 
-consumeSymbol :: String -> Parser String
-consumeSymbol word = consumeLexeme (consumeString word) consumeWhitespace
+consumeSymbol :: String -> Parser() -> Parser String
+consumeSymbol word trailingConsumer =
+  consumeLexeme (consumeString word) trailingConsumer
+
+
+{-
+ - ghci> runParser (consumeSymbol "ruby") "ruby123"
+ - Right ("123","ruby")
+ - ghci> runParser (consumeSymbol "ruby" <* consumeOneOrMoreCharsWhile isSpace) "ruby123"
+ - Left (ParserError "Failed to consume one or more chars")
+ - ghci> runParser (consumeSymbol "ruby") "ruby)"
+ - Right (")","ruby")
+ - 
+ - * `consumeSymbol` consumes literally a symbol, and:
+ - * `consumeLexeme` can accept a broader type of `Parser` - probably a rule-based parser, not a word-matching `Parser`.
+ - * And if I want to expect whitespace behind I have to show it myself, at the use site:
+ - 
+ - let ruby = 123;
+ -    ^    ^ ^
+ -    ^    "these spaces? whatever"
+ -    ^
+ -    a MUST HAVE space
+ -
+ --}
 
 
 consumeElementsSeparatedBy :: Parser alpha -> Char -> Parser [alpha]
 consumeElementsSeparatedBy p delim =
-  (:) <$> p <*> many (consumeChar delim *> consumeWhitespace *> p) -- The idiom I had to learn...
+  (:) <$> p <*> many (consumeChar delim *> consumeOptionalWhitespace *> p) -- The idiom I had to learn...
   <|> pure [] -- The no-element case.
 
 

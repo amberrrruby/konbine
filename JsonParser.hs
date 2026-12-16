@@ -71,7 +71,7 @@ parseSurrounding leftSurr rightSurr =
 
 parseStringLiteral :: Parser String
 parseStringLiteral =
-  parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeWhitespace
+  parseSurrounding '"' '"' <|> parseSurrounding '\'' '\'' <* consumeOptionalWhitespace
 
 
 ------------------------------------
@@ -80,7 +80,7 @@ parseStringLiteral =
 
 
 parseJsonValue :: Parser JsonValue
-parseJsonValue = consumeWhitespace *> -- No one took care of the initial whitespace, we address it here.
+parseJsonValue = consumeOptionalWhitespace *> -- No one took care of the initial whitespace, we address it here.
   (parseJsonNull
     <|> parseJsonBool
     <|> parseJsonNumber
@@ -90,18 +90,18 @@ parseJsonValue = consumeWhitespace *> -- No one took care of the initial whitesp
 
 
 parseJsonNull :: Parser JsonValue
-parseJsonNull = fmap (const JsonNull) (consumeString "null" <* consumeWhitespace)
+parseJsonNull = fmap (const JsonNull) (consumeString "null" <* consumeOptionalWhitespace)
 
 
 parseJsonBool :: Parser JsonValue
 parseJsonBool =
-  fmap (const (JsonBool True)) (consumeString "true" <* consumeWhitespace)
-  <|> fmap (const (JsonBool False)) (consumeString "false" <* consumeWhitespace)
+  fmap (const (JsonBool True)) (consumeString "true" <* consumeOptionalWhitespace)
+  <|> fmap (const (JsonBool False)) (consumeString "false" <* consumeOptionalWhitespace)
 
 
 parseJsonNumber :: Parser JsonValue
 parseJsonNumber =
-  -- fmap (JsonNumber . read) (consumeNumber <* consumeWhitespace)
+  -- fmap (JsonNumber . read) (consumeNumber <* consumeOptionalWhitespace)
   collector <$> optional (consumeChar '-')
   <*> consumeNumber
   <*> optional (consumeChar '.' *> consumeDigits)
@@ -109,11 +109,12 @@ parseJsonNumber =
     ((consumeChar 'e' <|> consumeChar 'E')
     *> (f <$> optional (consumeChar '+' <|> consumeChar '-'))
     <*> consumeDigits)
-  <* consumeWhitespace
+  <* consumeOptionalWhitespace
   where
     f Nothing = id
     f (Just signChar) = (signChar :)
 
+    -- Ceremonial number parser, handled by library
     collector optSign num optFrac optExpo =
       JsonNumber $ fromJust $ readMaybe stringifiedNumber
         where
@@ -131,18 +132,18 @@ parseJsonString =
 
 parseJsonArray :: Parser JsonValue
 parseJsonArray =
-  fmap JsonArray (consumeChar '[' *> consumeWhitespace *> consumeElementsSeparatedBy parseJsonValue ',' <* consumeWhitespace <* consumeChar ']' <* consumeWhitespace)
+  fmap JsonArray (consumeChar '[' *> consumeOptionalWhitespace *> consumeElementsSeparatedBy parseJsonValue ',' <* consumeOptionalWhitespace <* consumeChar ']' <* consumeOptionalWhitespace)
 
 
 parseJsonKeyValuePair :: Parser (String, JsonValue)
 parseJsonKeyValuePair =
   (,) <$>
-    (parseStringLiteral <* consumeChar ':' <* consumeWhitespace)
+    (parseStringLiteral <* consumeChar ':' <* consumeOptionalWhitespace)
     <*> parseJsonValue
 
 
 
 parseJsonObject :: Parser JsonValue
 parseJsonObject =
-  fmap (JsonObject . Map.fromList) (consumeChar '{' *> consumeWhitespace *> consumeElementsSeparatedBy parseJsonKeyValuePair ',' <* consumeWhitespace <* consumeChar '}' <* consumeWhitespace)
+  fmap (JsonObject . Map.fromList) (consumeChar '{' *> consumeOptionalWhitespace *> consumeElementsSeparatedBy parseJsonKeyValuePair ',' <* consumeOptionalWhitespace <* consumeChar '}' <* consumeOptionalWhitespace)
 
