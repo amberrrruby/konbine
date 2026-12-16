@@ -41,12 +41,7 @@ instance Show JsonValue where
 ------------------------------------
 
 consumeDigits :: Parser String
-consumeDigits = Parser $ \input ->
-  let (Parser p) = consumeWhile isDigit in
-    case p input of
-      Right (rest, parsed) | null parsed -> Left (ParserError "Failed to parse number")
-      result@(Right (rest, parsed))      -> result
-      err@(Left _)                       -> err
+consumeDigits = withContextOf "digits" $ consumeOneOrMoreCharsWhile isDigit
 
 
 parseNonZeroDigit :: Parser Char
@@ -61,7 +56,7 @@ parseNonZeroDigit = Parser f where
 -- NOTE: made this a stricter version: no trailing zeros
 consumeNumber :: Parser String
 consumeNumber = (const "0" <$> consumeChar '0')
-  <|> ((:) <$> parseNonZeroDigit <*> consumeWhile isDigit)
+  <|> ((:) <$> parseNonZeroDigit <*> consumeZeroOrMoreCharsWhile isDigit)
 
 
 -- NOTE: This simply matches the first closing!
@@ -71,7 +66,7 @@ consumeNumber = (const "0" <$> consumeChar '0')
 
 parseSurrounding :: Char -> Char -> Parser String
 parseSurrounding leftSurr rightSurr =
-  consumeChar leftSurr *> consumeWhile (/= rightSurr) <* consumeChar rightSurr
+  consumeChar leftSurr *> consumeZeroOrMoreCharsWhile (/= rightSurr) <* consumeChar rightSurr
 
 
 parseStringLiteral :: Parser String

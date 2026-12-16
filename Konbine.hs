@@ -266,12 +266,6 @@ parseSurrounding leftSurr rightSurr =
  - -}
 
 
-consumeWhile :: (Char -> Bool) -> Parser String
-consumeWhile pred = Parser $ \input ->
-  let (literal, rest) = span pred input in
-  Right (rest, literal)
-
-
 -- parserOfNumber :: Parser String
 -- parserOfNumber = consumeWhile isDigit
 
@@ -352,11 +346,35 @@ consumeWhile pred = Parser $ \input ->
  -
  - -}
 
+
+-- previously consumeWhile
+-- WARN: won't fail!
+consumeZeroOrMoreCharsWhile :: (Char -> Bool) -> Parser String
+consumeZeroOrMoreCharsWhile pred = Parser $ \input ->
+  let (literal, rest) = span pred input in
+  Right (rest, literal)
+
+
+consumeOneOrMoreCharsWhile :: (Char -> Bool) -> Parser String
+consumeOneOrMoreCharsWhile pred = Parser $ \input ->
+  case span pred input of
+    (literal, _rest) | null literal -> Left (ParserError "Failed to consume one or more chars")
+    (literal, rest)                 -> Right (rest, literal)
+
+
+-- WARN: won't fail!
+consumeZeroOrOneCharThat :: (Char -> Bool) -> Parser (Maybe Char)
+consumeZeroOrOneCharThat pred = Parser $ \input@(ch : rest) ->
+  if null input || not $ pred ch
+  then Right (input, Nothing)
+  else Right (rest, Just ch)
+
+
 -- NOTE: Currently my decision is: let the users of the primitives here take care of whitespaces themselves.
 -- So parserOfNumber here won't take care of that. parseJsonNumber should.
 
 consumeWhitespace :: Parser ()
-consumeWhitespace = (const ()) <$> consumeWhile isSpace
+consumeWhitespace = (const ()) <$> consumeZeroOrMoreCharsWhile isSpace
 
 
 -- Basically: `lexeme p` returns a similar parser
@@ -368,7 +386,6 @@ consumeLexeme parser whitespaceConsumer =
 
 consumeSymbol :: String -> Parser String
 consumeSymbol word = consumeLexeme (consumeString word) consumeWhitespace
-
 
 
 consumeElementsSeparatedBy :: Parser alpha -> Char -> Parser [alpha]
@@ -384,3 +401,9 @@ expectEndOfInput = Parser $ \input ->
   else
     Left (ParserError ("Expected end of file, got " ++ input))
 
+
+withContextOf :: String -> Parser alpha -> Parser alpha
+withContextOf info (Parser parserFunc) = Parser $ \input ->
+  case parserFunc input of
+    result@(Right _)       -> result
+    Left (ParserError err) -> Left (ParserError $ err ++ " (context: " ++ info ++ ")")
