@@ -297,8 +297,68 @@ parserOfNumber = Parser $ \input ->
       err@(Left _)                       -> err
 
 
+-- NOTE: This simply matches the first closing!
+-- This won't work: "[true, [false, [1337]]]"
+--                    ^^^^^^^^^^^^^^^^^^^
+--                    it just takes this!
+
 parseSurrounding :: Char -> Char -> Parser String
 parseSurrounding leftSurr rightSurr =
   (parserOfChar leftSurr) *> (consumeWhile (/= rightSurr)) <* (parserOfChar rightSurr)
 
+
+{-
+ - Cool. Next requirement: parse a meaningful sequence of stuff.
+ - As in, parse these:
+ -
+ - "[1,2,3,4,5]"
+ - "{ 3, 1, 4, 1, 5, 9 }"
+ -
+ - In informal BNF:
+ - theSequenceOfStuff ::= empty
+ -                      | thing { delimiter thing }
+ - where {`stuff`} means "zero or more of" `stuff`.
+ -
+ - (Well, we've also realized that we need to deal with whitespace too! Soon after we'll address that. For now spaces don't exist...)
+ -
+ - Translating the BNF into imperative code:
+ -
+ - stuff = []
+ - hasParsedAtLeastOneElement = false
+ - consume '['
+ -
+ - while parser.currChar() != ']':
+ -   if hasParsedAtLeastOneElement:
+ -     consume delimiter
+ -
+ -   parsed = parseElement()
+ -   stuff.add(transform(parsed))
+ -   hasParsedAtLeastOneElement = true
+ -
+ - consume ']'
+ -
+ - And turns out, since we showed how Parser is Alternative:
+ - ghci> runParser parseJsonBool "truefalsetrue"       
+ - Right ("falsetrue",JsonBool True)
+ - ghci> import Control.Applicative                    
+ - ghci> runParser (many parseJsonBool) "truefalsetrue"
+ - Right ("",[JsonBool True,JsonBool False,JsonBool True])
+ - ghci> runParser (many parseJsonBool) ""             
+ - Right ("",[])
+ - ghci> runParser (some parseJsonBool) ""
+ - Left (ParserError "End of string")
+ -
+ - The new parser we've just created is capable of parsing
+ - multiple (different flavours as you can see) elements!
+ -
+ - Parser thing -> Parser [thing]
+ -
+ - `many` and `some` are just exactly the tools we need to express that.
+ -
+ - -}
+
+parserOfElements :: Parser alpha -> Char -> Parser [alpha]
+parserOfElements p delim =
+  (:) <$> p <*> many ((parserOfChar delim) *> p) -- The idiom I had to learn...
+  <|> pure [] -- The no-element case.
 

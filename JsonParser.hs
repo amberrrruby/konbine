@@ -20,6 +20,7 @@ parseJsonValue = parseJsonNull
   <|> parseJsonBool
   <|> parseJsonNumber
   <|> parseJsonString
+  <|> parseJsonArray
 
 
 parseJsonNull :: Parser JsonValue
@@ -41,3 +42,9 @@ parseJsonString :: Parser JsonValue
 parseJsonString =
   fmap JsonString $
   (parseSurrounding '"' '"') <|> (parseSurrounding '\'' '\'')
+
+
+parseJsonArray :: Parser JsonValue
+parseJsonArray =
+  fmap JsonArray (parserOfChar '[' *> parserOfElements parseJsonValue ',' <* parserOfChar ']')
+
