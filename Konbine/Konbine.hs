@@ -371,6 +371,19 @@ consumeZeroOrOneCharThat pred = Parser $ \input ->
   else Right (tail input, Just $ head input)
 
 
+-- These are simply aliases, not sure if I'll expand this further, but for now this would do...
+-- "for readability lol"
+parseZeroOrMoreTimesOf :: Parser a -> Parser [a]
+parseZeroOrMoreTimesOf = many
+
+parseOneOrMoreTimesOf :: Parser a -> Parser [a]
+parseOneOrMoreTimesOf = some
+
+parseZeroOrOneTimeOf :: Parser a -> Parser (Maybe a)
+parseZeroOrOneTimeOf = optional
+
+
+
 -- NOTE: Currently my decision is: let the users of the primitives here take care of whitespaces themselves.
 -- So parserOfNumber here won't take care of that. parseJsonNumber should.
 

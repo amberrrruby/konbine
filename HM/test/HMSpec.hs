@@ -151,14 +151,16 @@ spec = do
     let ve2 = VariableExpression (Variable "two")
     let ve3 = VariableExpression (Variable "three")
     let ve4 = VariableExpression (Variable "four")
+    let ve5 = VariableExpression (Variable "inlet")
+    let ve6 = VariableExpression (Variable "input")
 
-    -- Codex finishes:
-    -- f g
+    -- Codex writes:
+    -- app in app
     it "applies one variable to another" $
       runParser theParser "letin two"
         `shouldBe` Right ("", ApplicationExpression ve1 ve2)
 
-    -- f g h k
+    -- app in app in app in ...
     it "associates a chain of applications to the left" $
       runParser theParser "letin two three four"
         `shouldBe` Right
@@ -170,8 +172,9 @@ spec = do
               ve4
           )
 
-    -- \x->e1 e2
-    -- ~~~~~~
+    -- app in arrow
+    -- e.g. \x -> e1 e2
+    --            ~~~~~ application binds tighter here!
     it "allows an application in an abstraction body" $
       runParser theParser "\\x -> letin two"
         `shouldBe` Right
@@ -181,8 +184,9 @@ spec = do
               (ApplicationExpression ve1 ve2)
           )
 
+    -- app in let
     -- let x = e in f g
-    -- ~~~~~~~~~    ~~~
+    --         ~    ~~~ again application binds tighter here
     it "allows an application in a let body" $
       runParser theParser "let x = letin in two three"
         `shouldBe` Right
@@ -191,4 +195,81 @@ spec = do
               (Variable "x")
               ve1
               (ApplicationExpression ve2 ve3)
+          )
+
+    -- app in let
+    -- let x = f g in e
+    --         ~~~    ~
+    it "allows an application in a let body" $
+      runParser theParser "let x = inlet input in two"
+        `shouldBe` Right
+          ( ""
+          , LetExpression
+              (Variable "x")
+              (ApplicationExpression ve5 ve6)
+              ve2
+          )
+
+    -- let x = a b in c d
+    --         ~~~    ~~~
+    it "parses applications in both parts of a let" $
+      runParser theParser "let x = two inlet in three four"
+        `shouldBe` Right
+          ( ""
+          , LetExpression (Variable "x")
+              (ApplicationExpression ve2 ve5)
+              (ApplicationExpression ve3 ve4)
+          )
+
+  describe "more mixed expressions (without parentheses)" $ do
+    let v name = VariableExpression (Variable name)
+
+    -- TODO: arrow in app only makes sense with parentheses
+    --   e.g. `id (\x -> 67)`. For example both Haskell and OCaml
+    --   won't accept `id \x -> 67` (or `id fun x -> 67`).
+
+    -- arrow in arrow
+    it "parses an abstraction inside an abstraction body" $
+      runParser theParser "\\f -> \\g -> g f"
+        `shouldBe` Right
+          ( ""
+          , AbstractionExpression (Variable "f")
+              (AbstractionExpression (Variable "g")
+                (ApplicationExpression (v "g") (v "f")))
+          )
+
+    -- arrow in let
+    it "parses abstractions in both parts of a let" $
+      runParser theParser "let x = \\y -> y in \\z -> x z"
+        `shouldBe` Right
+          ( ""
+          , LetExpression (Variable "x")
+              (AbstractionExpression (Variable "y") (v "y"))
+              (AbstractionExpression (Variable "z")
+                (ApplicationExpression (v "x") (v "z")))
+          )
+
+    -- TODO: similarly let in app only makes sense with
+    -- parentheses. `double let x = 1 in x` won't parse for
+    -- both reference languages.
+
+    -- let in arrow
+    it "parses a let inside an abstraction body" $
+      runParser theParser "\\x -> let y = x in y x"
+        `shouldBe` Right
+          ( ""
+          , AbstractionExpression (Variable "x")
+              (LetExpression (Variable "y") (v "x")
+                (ApplicationExpression (v "y") (v "x")))
+          )
+
+    -- let in let
+    -- Should've separated both for clearer testing...
+    it "parses nested lets in both parts of an outer let" $
+      runParser theParser "let x = let y = a in b in let z = c in d"
+        `shouldBe` Right
+          ( ""
+          , LetExpression (Variable "x")
+              (LetExpression (Variable "y") (v "a") (v "b"))
+              (LetExpression (Variable "z") (v "c") (v "d"))
           )

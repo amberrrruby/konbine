@@ -73,11 +73,12 @@ consumeRParen =
 
 parseExpression :: Parser Expression
 parseExpression =
-  parseVariableExpression
+  -- This is a more general case of parseVariableExpression:
+  --   it handles application, and also just one variable
+  --   (one variable is also an application!)
+  parseApplicationExpression
   <|> parseAbstractionExpression
   <|> parseLetExpression
-  -- NOT: <|> parseApplicationExpression
-  -- Left recursion would send this down an infinite loop!
 
 
 -- x
@@ -134,6 +135,17 @@ collectToApplicationExpression exprs
     ApplicationExpression
       (collectToApplicationExpression $ init exprs)
       (last exprs)
+
+
+-- Because this can be INSIDE of a let assignment
+--   it should NOT just simply take care of trailing spaces
+--   because `in` of the let expression has to enforce 
+--   spaces before it!
+parseApplicationExpression :: Parser Expression
+parseApplicationExpression =
+  collectToApplicationExpression
+  <$> parseOneOrMoreTimesOf
+    (consumeOptionalWhitespace *> parseVariableExpression)
 
 
 theParser :: Parser Expression
