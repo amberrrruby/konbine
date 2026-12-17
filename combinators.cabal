@@ -1,0 +1,33 @@
+cabal-version: 3.0
+name: combinators
+version: 0.1.0.0
+build-type: Simple
+
+data-files: JsonParser/test-json-data.json
+
+library
+  hs-source-dirs: Konbine, JsonParser, HM
+  exposed-modules: Konbine, JsonParser, HMParser, HMTypes
+  build-depends:
+      base >=4.18 && <5
+    , containers
+  default-language: Haskell2010
+
+executable json-demo
+  hs-source-dirs: JsonParser/demo
+  main-is: Main.hs
+  build-depends:
+      base
+    , combinators
+  default-language: Haskell2010
+
+test-suite specs
+  type: exitcode-stdio-1.0
+  hs-source-dirs: test, Konbine/test, JsonParser/test, HM/test
+  main-is: Spec.hs
+  other-modules: KonbineSpec, JsonParserSpec, HMSpec
+  build-depends:
+      base
+    , combinators
+    , hspec
+  default-language: Haskell2010

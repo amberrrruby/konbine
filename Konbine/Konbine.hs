@@ -364,10 +364,10 @@ consumeOneOrMoreCharsWhile pred = Parser $ \input ->
 
 -- WARN: won't fail!
 consumeZeroOrOneCharThat :: (Char -> Bool) -> Parser (Maybe Char)
-consumeZeroOrOneCharThat pred = Parser $ \input@(ch : rest) ->
-  if null input || (not $ pred ch)
+consumeZeroOrOneCharThat pred = Parser $ \input ->
+  if null input || (not $ pred $ head input)
   then Right (input, Nothing)
-  else Right (rest, Just ch)
+  else Right (tail input, Just $ head input)
 
 
 -- NOTE: Currently my decision is: let the users of the primitives here take care of whitespaces themselves.
