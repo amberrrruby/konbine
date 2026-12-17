@@ -7,11 +7,16 @@ import Control.Applicative
 import Data.Char (isLower)
 
 
+banLetAndIn :: Parser String -> Parser String
+banLetAndIn = withReservedStrings ["let", "in"]
+
+
 -- NOTE: simply only chars, so [a-z]+
 consumeIdentifier :: Parser String
 consumeIdentifier =
-  withContextOf "identifier"
-  $ consumeOneOrMoreCharsWhile isLower
+  banLetAndIn
+  $ withContextOf "identifier"
+    $ consumeOneOrMoreCharsWhile isLower
 
 -- \x->e
 -- no enforced spacing here
@@ -36,14 +41,13 @@ consumeSpacedLetKeyword =
 
 consumeTheSpacedInKeyword :: Parser ()
 consumeTheSpacedInKeyword =
-  withContextOf "the ` in ` keyword"
-  $ fmap (const ()) (consumeString " in ")
+  withContextOf "the `in ` keyword"
+  $ fmap (const ()) (consumeString "in ")
 
 consumeEquals :: Parser ()
 consumeEquals =
   withContextOf "`=`"
   $ fmap (const ()) (consumeChar '=')
-
 
 consumeLParen :: Parser ()
 consumeLParen =
@@ -87,8 +91,11 @@ parseAbstractionExpression :: Parser Expression
 parseAbstractionExpression =
   collect <$>
     (consumeBackslash
+      *> consumeOptionalWhitespace
       *> consumeIdentifier)
-    <*> (consumeArrow
+    <*> (consumeOptionalWhitespace
+      *> consumeArrow
+      *> consumeOptionalWhitespace
       *> parseExpression)
   where
     collect :: String -> Expression -> Expression
@@ -101,10 +108,15 @@ parseLetExpression :: Parser Expression
 parseLetExpression =
   collect <$>
     (consumeSpacedLetKeyword
+      *> consumeOptionalWhitespace
       *> consumeIdentifier)
-    <*> (consumeEquals
+    <*> (consumeOptionalWhitespace
+      *> consumeEquals
+      *> consumeOptionalWhitespace
       *> parseExpression)
-    <*> (consumeTheSpacedInKeyword
+    <*> (consumeEnforcedWhitespace -- Careful! I'll see if this works out.
+      *> consumeTheSpacedInKeyword
+      *> consumeOptionalWhitespace
       *> parseExpression)
   where
     collect :: String -> Expression -> Expression
@@ -116,7 +128,7 @@ parseLetExpression =
 -- e1 e2 e3 ... e_n
 collectToApplicationExpression :: [Expression] -> Expression
 collectToApplicationExpression exprs
-  | null exprs       = error "[collectToFunctionApplication] Got empty argument `exprs`"
+  | null exprs       = error "[collectToApplicationExpression] Got empty argument `exprs`"
   | length exprs == 1 = exprs !! 0
   | otherwise =
     ApplicationExpression
@@ -124,4 +136,8 @@ collectToApplicationExpression exprs
       (last exprs)
 
 
-
+theParser :: Parser Expression
+theParser =
+  consumeOptionalWhitespace *>
+  parseExpression
+  <* consumeOptionalWhitespace <* expectEndOfInput

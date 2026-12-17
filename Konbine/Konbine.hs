@@ -2,6 +2,7 @@ module Konbine where
 
 import Control.Applicative
 import Data.Char (isSpace)
+import qualified Data.HashSet as HashSet (fromList, lookupElement)
 
 {-
  -
@@ -51,7 +52,7 @@ consumeChar ch = Parser f where
   f []            = Left  (ParserError "End of string")
   f (first : rest)
     | first == ch = Right (rest, first)
-    | otherwise   = Left  (ParserError $ "Expected character " ++ [ch] ++ ", received: " ++ [first])
+    | otherwise   = Left  (ParserError $ "Expected character " ++ [ch] ++ ", received: " ++ if first == ' ' then "<space>" else [first])
 
 
 {-
@@ -365,7 +366,7 @@ consumeOneOrMoreCharsWhile pred = Parser $ \input ->
 -- WARN: won't fail!
 consumeZeroOrOneCharThat :: (Char -> Bool) -> Parser (Maybe Char)
 consumeZeroOrOneCharThat pred = Parser $ \input ->
-  if null input || (not $ pred $ head input)
+  if null input || not (pred $ head input)
   then Right (input, Nothing)
   else Right (tail input, Just $ head input)
 
@@ -388,9 +389,8 @@ consumeLexeme parser trailingConsumer =
   parser <* trailingConsumer
 
 
-consumeSymbol :: String -> Parser() -> Parser String
-consumeSymbol word trailingConsumer =
-  consumeLexeme (consumeString word) trailingConsumer
+consumeSymbol :: String -> Parser () -> Parser String
+consumeSymbol word = consumeLexeme (consumeString word)
 
 
 {-
@@ -433,3 +433,19 @@ withContextOf info (Parser parserFunc) = Parser $ \input ->
   case parserFunc input of
     result@(Right _)       -> result
     Left (ParserError err) -> Left (ParserError $ err ++ " (context: " ++ info ++ ")")
+
+
+-- Must be a Parser String because we're checking strings against a given [String]
+-- Caller should probably make a curried version of this, then apply this to
+-- existing parsers instead of making a hash set every time.
+withReservedStrings :: [String] -> Parser String -> Parser String
+withReservedStrings [] parser = parser
+withReservedStrings banlist (Parser parserFunc) = Parser $ \input ->
+  case parserFunc input of
+    err@(Left _) -> err
+    result@(Right (restToParse, parsed)) ->
+      case HashSet.lookupElement parsed $ HashSet.fromList banlist of
+        Nothing -> result
+        Just _  -> Left (ParserError $ "String " ++ parsed ++ " is reserved")
+
+
