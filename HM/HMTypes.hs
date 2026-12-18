@@ -2,6 +2,7 @@ module HMTypes where
 
 import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
+import Data.Hashable (Hashable, hashWithSalt)
 
 {-
  -
@@ -14,6 +15,9 @@ import qualified Data.HashMap.Strict as HashMap
 
 newtype Variable = Variable String
   deriving (Show, Eq)
+
+instance Hashable Variable where
+  hashWithSalt salt (Variable s) = hashWithSalt salt s
 
 data Expression
   = VariableExpression { varName :: Variable }
@@ -39,6 +43,9 @@ data Expression
 newtype TypeVariable = TypeVariable String
   deriving (Show, Eq, Ord)
 
+instance Hashable TypeVariable where
+  hashWithSalt salt (TypeVariable s) = hashWithSalt salt s
+
 data TypeFunction = TFArrow | TFBool | TFList | TFInt
   deriving (Show, Eq, Ord)
 
@@ -48,7 +55,7 @@ data TypeFunctionApplication
 
 data Monotype
   = MTVar TypeVariable
-  | MTFn TypeFunctionApplication
+  | MTFnApp TypeFunctionApplication
   deriving (Show, Eq)
 
 data Polytype

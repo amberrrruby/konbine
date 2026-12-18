@@ -2,10 +2,12 @@ module HMUtils where
 
 import HMTypes
 
-import Data.HashMap.Strict (HashMap)
+import Data.HashMap.Strict (HashMap, elems)
 import qualified Data.HashMap.Strict as HashMap
 import Data.HashSet (HashSet)
 import qualified Data.HashSet as HashSet
+import Control.Monad.State (State)
+import qualified Control.Monad.State as State
 
 
 newtype Substitution = Substitution
@@ -16,10 +18,70 @@ newtype InferenceError = InferenceError String
   deriving (Show, Eq)
 
 applySubstMonotype :: Substitution -> Monotype -> Monotype
-applySubstPolytype :: Substitution -> Polytype -> Polytype
-applySubstContext  :: Substitution -> Context  -> Context
+applySubstMonotype (Substitution mappings) mt@(MTVar tv) =
+  HashMap.findWithDefault mt tv mappings
 
+applySubstMonotype subst@(Substitution mappings)
+  (MTFnApp (TypeFunctionApplication tf mts)) =
+  MTFnApp (TypeFunctionApplication tf (map (applySubstMonotype subst) mts))
+
+-- don't think this really warrants making Monotype a Functor
+--   or something
+
+applySubstPolytype :: Substitution -> Polytype -> Polytype
+applySubstPolytype subst (PTMono mt) =
+  PTMono (applySubstMonotype subst mt)
+
+applySubstPolytype subst (PTForall tv pt) =
+  PTForall tv (applySubstPolytype subst pt)
+
+
+applySubstContext  :: Substitution -> Context  -> Context
+applySubstContext subst =
+  HashMap.map (applySubstPolytype subst)
+
+-- Here, it's "apply s1 first, then apply s2"
+{-
+ - Say subst1 has:
+ -   {
+ -     alpha |-> (Int -> beta)
+ -     gamma |-> List Int
+ -   }
+ - and subst2 has:
+ -   {
+ -     beta |-> Bool
+ -     zeta |-> (Int -> Int)
+ -   }
+ - "applied subst1. now subst2":
+ -   {
+ -     al...  ... ... -> beta) <== oh there's a
+ -             |                   beta |-> Bool, we can
+ -             V                   swap it into:
+ -     alpha |-> (Int -> Bool)
+ -     gamma |-> List Int
+ -                                 << have to add whatever's
+ -     zeta  |-> (Int -> Int)         not used yet in subst2
+ -
+ -   } <== resulting substitution that does the same as
+ -        `subst2 . subst1`.
+ - -}
+--              |--- s1 ---|    |--- s2 ---|
 composeSubst :: Substitution -> Substitution -> Substitution
+composeSubst s1@(Substitution m1) s2@(Substitution m2) =
+  Substitution $
+    HashMap.union
+      (HashMap.map (applySubstMonotype s2) m1)
+      m2
+
+type Inferred = State Int
+
+-- TODO: the initial state is provided by _
+newTypeVar :: Inferred TypeVariable
+newTypeVar = do
+  n <- State.get
+  State.put (n + 1) -- increment state ("next handed number will be _")
+  return (TypeVariable ("t" ++ show n)) -- and handover the number
+
 
 newTypeVar :: TypeVariable
 
@@ -32,3 +94,4 @@ freeTypeVarsPolytype :: Polytype -> HashSet TypeVariable
 freeTypeVarsContext  :: Context  -> HashSet TypeVariable
 
 unify :: Monotype -> Monotype -> Either InferenceError Substitution
+unify = undefined
