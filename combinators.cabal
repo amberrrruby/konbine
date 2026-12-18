@@ -7,11 +7,14 @@ data-files: JsonParser/test-json-data.json
 
 library
   hs-source-dirs: Konbine, JsonParser, HM
-  exposed-modules: Konbine, JsonParser, HMParser, HMTypes
+  exposed-modules: Konbine, JsonParser
+                  , HMParser, HMTypes, HMUtils
   build-depends:
       base >=4.18 && <5
     , containers
+    , hashable
     , unordered-containers
+    , mtl
   default-language: Haskell2010
 
 executable json-demo
@@ -26,7 +29,7 @@ test-suite specs
   type: exitcode-stdio-1.0
   hs-source-dirs: test, Konbine/test, JsonParser/test, HM/test
   main-is: Spec.hs
-  other-modules: KonbineSpec, JsonParserSpec, HMSpec
+  other-modules: KonbineSpec, JsonParserSpec, HMParserSpec
   build-depends:
       base
     , combinators

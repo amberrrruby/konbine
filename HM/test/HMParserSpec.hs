@@ -1,4 +1,4 @@
-module HMSpec (spec) where
+module HMParserSpec (spec) where
 
 import Konbine
 import HMTypes
