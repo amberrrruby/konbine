@@ -1,7 +1,7 @@
 module HMTypes where
 
-import Data.Map (Map)
-import qualified Data.Map as Map
+import Data.HashMap.Strict (HashMap)
+import qualified Data.HashMap.Strict as HashMap
 
 {-
  -
@@ -46,10 +46,6 @@ data TypeFunctionApplication
   = TypeFunctionApplication TypeFunction [Monotype]
   deriving (Show, Eq)
 
-data TypeQuantifier
-  = TypeQuantifier TypeVariable Polytype
-  deriving (Show, Eq)
-
 data Monotype
   = MTVar TypeVariable
   | MTFn TypeFunctionApplication
@@ -57,8 +53,8 @@ data Monotype
 
 data Polytype
   = PTMono Monotype
-  | PTQuant TypeQuantifier
+  | PTForall TypeVariable Polytype
   deriving (Show, Eq)
 
 
-type Context = Map Variable Polytype
+type Context = HashMap Variable Polytype
