@@ -140,8 +140,106 @@ freeTypeVarsPolytype (PTForall tv pt) =
 
 freeTypeVarsContext :: Context  -> HashSet TypeVariable
 freeTypeVarsContext = HashSet.unions . map freeTypeVarsPolytype . elems
--- eta-reduced! might make more sense if expanded
+-- eta-reduced! might read better if expanded
+
+{-
+ -
+ - Robinson's unification algorithm.
+ - https://steshaw.org/hm/hindley-milner.pdf, page 9.
+ -
+ - * t, t', si, s'i are monotypes. Can't be polytypes, because
+ -   they're already dealt with upstream (instantiation etc.)
+ - * x, y are type variables, NOT types themselves.
+ - * a is called a "constant" in the paper - couldn't comprehend quite yet
+ - * f are type functions, like List, Maybe, even Int (zero arity)!
+ - * In the paper, x/y means x |-> y, x replaces y. Not set difference...
+ -
+ -
+ - i.   If t = x and t' = y
+ -      Then U = [x/y]
+ -
+ - For example: t = alpha, t' = beta
+ - ii.  If t = x and t' = f(si for i in 1..n)
+ -               and x does not occur in t'
+ -      Then U = [t'/x]
+ -      Similarly if vice versa (aka t = f(...), t' = x)
+ -
+ - For example: t = alpha, t' = List Int
+ -
+ - iii. if t = a and t' = a
+ -      Then U = []
+ -
+ - For example: t = Int, t' = Int
+ -
+ - iv.  If t = f(si for i in 1..n) and t' = f(s'i for i in 1..n)
+ -      Then U = (unify f(U1si for i in 2..n) f(U1s'i for i in 2..n))
+ -        `compose` U1
+ -        where U1 = unify s1 s'1.
+ -
+ - For example: t = Maybe alpha, t' = Maybe Int
+ -   The point here: the two fs are the same!
+ -
+ - v.   If otherwise:
+ -        No satisfying U, fail (or infini-type, fail here.)
+ -
+ - For example: t = Int, t' = Bool
+ - -}
+
+typeVariableOccursInMonotype ::
+  TypeVariable -> Monotype -> Bool
+
+typeVariableOccursInMonotype tv1 (MTVar tv2) = tv1 == tv2
+
+typeVariableOccursInMonotype tv
+  (MTFnApp (TypeFunctionApplication _ mts)) =
+    any (typeVariableOccursInMonotype tv) mts
 
 
 unify :: Monotype -> Monotype -> Either InferenceError Substitution
-unify = undefined
+unify t t' =
+  case (t, t') of
+    (x@(MTVar tv1), y@(MTVar tv2))
+      | x == y    -> Right (Substitution HashMap.empty) -- case (iii)
+      | otherwise -> Right (Substitution (HashMap.singleton tv1 y)) -- case (i)
+
+    (MTVar tv, MTFnApp tfa) ->
+      if typeVariableOccursInMonotype tv t'
+      then Left (InferenceError ("Failed occurs check:\n"
+                                ++ "type variable: "
+                                ++ show tv
+                                ++ "\nand type function: "
+                                ++ show tfa))
+      else Right (Substitution (HashMap.singleton tv t'))
+        -- case (ii)
+
+    (MTFnApp tfa, MTVar tv) -> unify t' t
+
+    (MTFnApp tfa1@(TypeFunctionApplication tf1 mts1), MTFnApp tfa2@(TypeFunctionApplication tf2 mts2))
+      | tf1 /= tf2 -> Left
+        (InferenceError ("Type functions don't match: \n"
+                        ++ show tf1
+                        ++ "\nand: "
+                        ++ show tf2))
+      | length mts1 /= length mts2
+        -> Left (InferenceError ("Arities don't match: \n"
+                                ++ show tfa1
+                                ++ "\nand: "
+                                ++ show tfa2))
+      | length mts1 == 0 -> Right (Substitution HashMap.empty)
+        -- the two lengths are equal here, enforced above!
+
+      | otherwise ->
+        let (s1 : r1)  = mts1 in
+        let (s2 : r2) = mts2 in
+        case unify s1 s2 of
+          err@(Left _) -> err
+          Right u1     ->
+            case unify
+              (MTFnApp (TypeFunctionApplication tf1 rest1))
+              (MTFnApp (TypeFunctionApplication tf2 rest2)) of
+                err'@(Left _) -> err'
+                Right uRest   -> Right (composeSubst u1 uRest)
+            where
+              rest1 = map (applySubstMonotype u1) r1
+              rest2 = map (applySubstMonotype u1) r2
+
