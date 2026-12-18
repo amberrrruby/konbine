@@ -83,15 +83,65 @@ newTypeVar = do
   return (TypeVariable ("t" ++ show n)) -- and handover the number
 
 
-newTypeVar :: TypeVariable
+-- Maps a type variable bound in a forall
+--   to a new type variable NOT bound in a forall.
+type InstantiationMapping = HashMap TypeVariable TypeVariable
 
-instantiateQuantified :: Polytype -> Monotype
+-- gets less and less general
+--  ==> restrict based on a given context
+instantiateQuantified :: InstantiationMapping -> Polytype -> Inferred Monotype
+instantiateQuantified instMap (PTMono mt) =
+  case mt of
+    MTVar tv
+      -> pure $ MTVar (HashMap.findWithDefault tv tv instMap)
+    MTFnApp (TypeFunctionApplication tf mts)
+      -> MTFnApp . TypeFunctionApplication tf <$>
+        mapM (instantiateQuantified instMap . PTMono) mts
 
+-- slap a one-time, fresh, new, handed-out type variable
+--   on the quantified `tv` here.
+--
+-- * here I slap a new type variable provided by newTypeVar
+-- * newTypeVar returns a state monad
+-- * hence this branch should return a monad instead, not a
+--   pure function
+-- * hence, vvvvvvvvv this function has to return `Inferred`.
+instantiateQuantified instMap (PTForall tv pt) = do
+  slappedTv <- newTypeVar
+  instantiateQuantified
+    (HashMap.insert tv slappedTv instMap)
+    pt
+
+
+-- gets more and more general
+--  ==> sprinkle `forall`s based on a given context
+--      sprinkle it on free type variables.
 generaliseMonotype :: Context -> Monotype -> Polytype
+generaliseMonotype context mt =
+  let freeTypeVars = HashSet.toList $ HashSet.difference (freeTypeVarsMonotype mt) (freeTypeVarsContext context) -- NOT the other way round!
+  in foldr PTForall (PTMono mt) freeTypeVars
+
 
 freeTypeVarsMonotype :: Monotype -> HashSet TypeVariable
+
+-- it all starts here
+freeTypeVarsMonotype (MTVar tv) = HashSet.singleton tv
+
+freeTypeVarsMonotype (MTFnApp (TypeFunctionApplication tf mts)) =
+  HashSet.unions $ map freeTypeVarsMonotype mts
+
 freeTypeVarsPolytype :: Polytype -> HashSet TypeVariable
-freeTypeVarsContext  :: Context  -> HashSet TypeVariable
+freeTypeVarsPolytype (PTMono mt) = freeTypeVarsMonotype mt
+
+-- `tv` is part of `forall`, can't be generalized
+--   so if `tv` is in `pt`, remove it
+freeTypeVarsPolytype (PTForall tv pt) =
+  HashSet.delete tv $ freeTypeVarsPolytype pt
+
+freeTypeVarsContext :: Context  -> HashSet TypeVariable
+freeTypeVarsContext = HashSet.unions . map freeTypeVarsPolytype . elems
+-- eta-reduced! might make more sense if expanded
+
 
 unify :: Monotype -> Monotype -> Either InferenceError Substitution
 unify = undefined
