@@ -3,6 +3,11 @@ module HMAlgs where
 import HMUtils
 import HMTypes
 
+import Control.Monad.Except
+import Control.Monad.State
+import Data.HashMap.Strict (HashMap)
+import qualified Data.HashMap.Strict as HashMap
+
 {-
  - OK, I try to explain this to myself...
  -
@@ -17,6 +22,9 @@ import HMTypes
  - i. algW c x:
  -    > S   = [] (no need substitutions)
  -    > tau = c[x] (throws if no type mapping)
+ -    NOTE: I forgot...
+ -      if c[x] is a monotype, we're fine
+ -      if c[x] is a quantified, we have to instantiate it!
  -
  - ii. algW c (e1 e2):
  -       e1 must be a function!
@@ -60,7 +68,17 @@ import HMTypes
  -
  -      > type of x := newTypeVar called alpha
  -      > newC = extendContext c (`x` -> alpha)
- -      > return algW newC e
+ -      (Edit: Oops, forgot to update alpha. Here I corrected)
+ -      > s1, t1 = algW newC e
+ -
+ -        then resolve alpha.
+ -
+ -      > resolvedAlpha = applySubstMonotype s1 alpha
+ -      > return (
+ -          s1,
+ -          TypeFunctionApplication `resolvedAlpha -> t1`
+ -        )
+ -
  -
  - iv. algW c (let x = e1 in e2):
  -       note that here, x can be polymorphic!
@@ -70,7 +88,7 @@ import HMTypes
  -
  -     > S1, tau1 = algW c e1
  -     > newC = applySubstContext S1 c
- -     > newTau1 = applySubstMonotype tau1 c
+ -     > newTau1 = applySubstMonotype S1 tau1
  -       ("update with information obtained from inferring
  -         the type of e1")
  -
@@ -87,13 +105,53 @@ import HMTypes
  -
  - -}
 
-algW :: Context -> Expression -> (Substitution, Monotype)
-algW context (VariableExpression x) = undefined
+algW :: Context -> Expression -> Inferred (Substitution, Monotype)
+algW (Context context) (VariableExpression x@(Variable xName)) =
+  case HashMap.lookup x context of
+    Nothing ->
+      throwError $ InferenceError ("Variable unbound: " ++ xName)
+    Just pt -> do
+      mt <- instantiateQuantified HashMap.empty pt
+      pure (Substitution HashMap.empty, mt)
 
-algW context (ApplicationExpression e1 e2) = undefined
 
-algW context (AbstractionExpression x e1) = undefined
+algW context (ApplicationExpression e1 e2) = do
+  (s1, tau1) <- algW context e1
+  let newContext = applySubstContext s1 context
+  (s2, tau2) <- algW newContext e2
+  let newTau1 = applySubstMonotype s2 tau1
+  alpha <- newTypeVar
+  let mtAlpha = MTVar alpha
+  s3 <- either throwError pure $
+          unify newTau1
+            (MTFnApp
+              (TypeFunctionApplication
+                TFArrow [tau2, mtAlpha]))
 
-algW context (LetExpression x e1 e2) = undefined
+  let finalS = composeSubst (composeSubst s1 s2) s3
+  let finalType = applySubstMonotype s3 mtAlpha
+  pure (finalS, finalType)
 
 
+algW context (AbstractionExpression x@(Variable xName) e) = do
+  tvForX <- newTypeVarWithName xName
+  let newC = extendContext context x (PTMono $ MTVar tvForX)
+  (s1, t1) <- algW newC e
+  let mtForX = MTVar tvForX
+  let resolvedAlpha = applySubstMonotype s1 mtForX
+  pure $ (s1, MTFnApp
+    (TypeFunctionApplication TFArrow [mtForX, t1]))
+
+algW context (LetExpression x e1 e2) = do
+  (s1, tau1) <- algW context e1
+  let newC = applySubstContext s1 context
+  let newTau1 = applySubstMonotype s1 tau1
+  let genTau1 = generaliseMonotype newC newTau1
+  let newCWithGen = extendContext newC x genTau1
+  (s2, tau2) <- algW newCWithGen e2
+  pure $ (composeSubst s1 s2, tau2)
+
+
+runInference :: Context -> Expression -> Either InferenceError (Substitution, Monotype)
+runInference context expression =
+  evalState (runExceptT (algW context expression)) 0

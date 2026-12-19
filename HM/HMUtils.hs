@@ -6,6 +6,7 @@ import Data.HashMap.Strict (HashMap, elems)
 import qualified Data.HashMap.Strict as HashMap
 import Data.HashSet (HashSet)
 import qualified Data.HashSet as HashSet
+import Control.Monad.Except
 import Control.Monad.State (State)
 import qualified Control.Monad.State as State
 
@@ -90,7 +91,7 @@ applySubstContext subst (Context context) =
  -   } <== resulting substitution that does the same as
  -        `subst2 . subst1`.
  - -}
---              |--- s1 ---|    |--- s2 ---|
+--                 first:          then:
 composeSubst :: Substitution -> Substitution -> Substitution
 composeSubst s1@(Substitution m1) s2@(Substitution m2) =
   Substitution $
@@ -98,7 +99,7 @@ composeSubst s1@(Substitution m1) s2@(Substitution m2) =
       (HashMap.map (applySubstMonotype s2) m1)
       m2
 
-type Inferred = State Int
+type Inferred = ExceptT InferenceError (State Int) -- Thank you ChatGPT...?
 
 -- TODO: the initial state is provided by _
 newTypeVar :: Inferred TypeVariable

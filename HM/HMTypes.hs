@@ -77,4 +77,5 @@ newtype Context = Context (HashMap Variable Polytype)
   deriving (Show)
 
 extendContext :: Context -> Variable -> Polytype -> Context
-extendContext = undefined
+extendContext (Context context) var pt =
+  Context (HashMap.insert var pt context)
