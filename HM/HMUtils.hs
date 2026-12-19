@@ -17,6 +17,32 @@ newtype Substitution = Substitution
 newtype InferenceError = InferenceError String
   deriving (Show, Eq)
 
+
+{-
+ - My take on addressing capture avoidance:
+ -   simply tag quantified variables, and apply the same
+ -   tag across the same level.
+ -
+ - This would require sticking a tag to a type variable -
+ -   where should I include that?
+ -
+ - Actually now that I think again, simply assigning a
+ -   numeric id to each type variable is simply fine.
+ -   No worries here, only one small call site needs
+ -   refactoring, everything is well encapsulated.
+ -   Three cheers for good software engineering practices
+ -
+ - tagQuantifiedVars :: Polytype -> Polytype
+ -
+ - Don't think I need something like this.
+ -
+ - Whoever created the actual Polytypes would register
+ -   IDs onto type variables, the numbers coming from
+ -   something like a global counter ensuring uniqueness.
+ -
+ - -}
+
+
 applySubstMonotype :: Substitution -> Monotype -> Monotype
 applySubstMonotype (Substitution mappings) mt@(MTVar tv) =
   HashMap.findWithDefault mt tv mappings
@@ -25,8 +51,6 @@ applySubstMonotype subst@(Substitution mappings)
   (MTFnApp (TypeFunctionApplication tf mts)) =
   MTFnApp (TypeFunctionApplication tf (map (applySubstMonotype subst) mts))
 
--- don't think this really warrants making Monotype a Functor
---   or something
 
 applySubstPolytype :: Substitution -> Polytype -> Polytype
 applySubstPolytype subst (PTMono mt) =
@@ -80,7 +104,13 @@ newTypeVar :: Inferred TypeVariable
 newTypeVar = do
   n <- State.get
   State.put (n + 1) -- increment state ("next handed number will be _")
-  return (TypeVariable ("t" ++ show n)) -- and handover the number
+  return (TypeVariable n ("t" ++ show n)) -- and handover the number
+
+newTypeVarWithName :: String -> Inferred TypeVariable
+newTypeVarWithName name = do
+  n <- State.get
+  State.put (n + 1)
+  return (TypeVariable n name)
 
 
 -- Maps a type variable bound in a forall
@@ -107,7 +137,7 @@ instantiateQuantified instMap (PTMono mt) =
 --   pure function
 -- * hence, vvvvvvvvv this function has to return `Inferred`.
 instantiateQuantified instMap (PTForall tv pt) = do
-  slappedTv <- newTypeVar
+  slappedTv <- newTypeVarWithName (typeVariableName tv)
   instantiateQuantified
     (HashMap.insert tv slappedTv instMap)
     pt

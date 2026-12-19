@@ -40,11 +40,20 @@ data Expression
  - -}
 
 
-newtype TypeVariable = TypeVariable String
-  deriving (Show, Eq, Ord)
+data TypeVariable = TypeVariable
+  { typeVariableId   :: Int
+  , typeVariableName :: String
+  }
+  deriving (Show)
+
+instance Eq TypeVariable where
+  TypeVariable tvId1 _ == TypeVariable tvId2 _
+    = tvId1 == tvId2
 
 instance Hashable TypeVariable where
-  hashWithSalt salt (TypeVariable s) = hashWithSalt salt s
+  hashWithSalt salt (TypeVariable tvId) = hashWithSalt salt tvId
+  -- Uniqueness according to ID is guaranteed by newTypeVar
+  --   and caller calls that to instantiate new type variables
 
 data TypeFunction = TFArrow | TFBool | TFList | TFInt
   deriving (Show, Eq, Ord)
