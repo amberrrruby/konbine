@@ -8,7 +8,7 @@ data-files: JsonParser/test-json-data.json
 library
   hs-source-dirs: Konbine, JsonParser, HM
   exposed-modules: Konbine, JsonParser
-                  , HMParser, HMTypes, HMUtils
+                  , HMParser, HMTypes, HMUtils, HMAlgs
   build-depends:
       base >=4.18 && <5
     , containers
@@ -29,7 +29,8 @@ test-suite specs
   type: exitcode-stdio-1.0
   hs-source-dirs: test, Konbine/test, JsonParser/test, HM/test
   main-is: Spec.hs
-  other-modules: KonbineSpec, JsonParserSpec, HMParserSpec
+  other-modules: KonbineSpec, JsonParserSpec
+                , HMParserSpec, HMUtilsSpec, HMAlgsSpec
   build-depends:
       base
     , combinators

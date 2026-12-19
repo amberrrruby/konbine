@@ -44,6 +44,9 @@ newtype InferenceError = InferenceError String
 
 
 applySubstMonotype :: Substitution -> Monotype -> Monotype
+applySubstPolytype :: Substitution -> Polytype -> Polytype
+applySubstContext  :: Substitution -> Context  -> Context
+
 applySubstMonotype (Substitution mappings) mt@(MTVar tv) =
   HashMap.findWithDefault mt tv mappings
 
@@ -52,7 +55,6 @@ applySubstMonotype subst@(Substitution mappings)
   MTFnApp (TypeFunctionApplication tf (map (applySubstMonotype subst) mts))
 
 
-applySubstPolytype :: Substitution -> Polytype -> Polytype
 applySubstPolytype subst (PTMono mt) =
   PTMono (applySubstMonotype subst mt)
 
@@ -60,9 +62,8 @@ applySubstPolytype subst (PTForall tv pt) =
   PTForall tv (applySubstPolytype subst pt)
 
 
-applySubstContext  :: Substitution -> Context  -> Context
-applySubstContext subst =
-  HashMap.map (applySubstPolytype subst)
+applySubstContext subst (Context context) =
+  Context (HashMap.map (applySubstPolytype subst) context)
 
 -- Here, it's "apply s1 first, then apply s2"
 {-
@@ -169,7 +170,8 @@ freeTypeVarsPolytype (PTForall tv pt) =
   HashSet.delete tv $ freeTypeVarsPolytype pt
 
 freeTypeVarsContext :: Context  -> HashSet TypeVariable
-freeTypeVarsContext = HashSet.unions . map freeTypeVarsPolytype . elems
+freeTypeVarsContext (Context context) =
+  (HashSet.unions . map freeTypeVarsPolytype . HashMap.elems) context
 -- eta-reduced! might read better if expanded
 
 {-

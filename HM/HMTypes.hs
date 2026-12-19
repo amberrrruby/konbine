@@ -20,7 +20,7 @@ instance Hashable Variable where
   hashWithSalt salt (Variable s) = hashWithSalt salt s
 
 data Expression
-  = VariableExpression { varName :: Variable }
+  = VariableExpression { var :: Variable }
   | ApplicationExpression { applFn :: Expression, applArg :: Expression }
   | AbstractionExpression { absParam :: Variable, absBody :: Expression }
   | LetExpression { letVar :: Variable, letValue :: Expression, letBody :: Expression }
@@ -51,7 +51,7 @@ instance Eq TypeVariable where
     = tvId1 == tvId2
 
 instance Hashable TypeVariable where
-  hashWithSalt salt (TypeVariable tvId) = hashWithSalt salt tvId
+  hashWithSalt salt (TypeVariable tvId _) = hashWithSalt salt tvId
   -- Uniqueness according to ID is guaranteed by newTypeVar
   --   and caller calls that to instantiate new type variables
 
@@ -73,4 +73,8 @@ data Polytype
   deriving (Show, Eq)
 
 
-type Context = HashMap Variable Polytype
+newtype Context = Context (HashMap Variable Polytype)
+  deriving (Show)
+
+extendContext :: Context -> Variable -> Polytype -> Context
+extendContext = undefined
