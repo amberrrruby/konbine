@@ -140,7 +140,7 @@ algW context (AbstractionExpression x@(Variable xName) e) = do
   let mtForX = MTVar tvForX
   let resolvedAlpha = applySubstMonotype s1 mtForX
   pure $ (s1, MTFnApp
-    (TypeFunctionApplication TFArrow [mtForX, t1]))
+    (TypeFunctionApplication TFArrow [resolvedAlpha, t1]))
 
 algW context (LetExpression x e1 e2) = do
   (s1, tau1) <- algW context e1
@@ -150,6 +150,14 @@ algW context (LetExpression x e1 e2) = do
   let newCWithGen = extendContext newC x genTau1
   (s2, tau2) <- algW newCWithGen e2
   pure $ (composeSubst s1 s2, tau2)
+
+algW _ (IntegerExpression _) =
+  pure $ (Substitution HashMap.empty,
+    MTFnApp (TypeFunctionApplication TFInt []))
+
+algW _ (BooleanExpression _) =
+  pure $ (Substitution HashMap.empty,
+    MTFnApp (TypeFunctionApplication TFBool []))
 
 
 {-
@@ -297,6 +305,30 @@ algM context (LetExpression x e1 e2) mt = do
   let newCWithGen = extendContext newC x genTau1
 
   algM newCWithGen e2 mt
+
+algM _ (IntegerExpression _) mt =
+  case mt of
+    MTVar tv ->
+      (pure . Substitution) $
+        HashMap.singleton tv (MTFnApp (TypeFunctionApplication TFInt []))
+    MTFnApp (TypeFunctionApplication TFInt []) ->
+      pure $ Substitution HashMap.empty
+    otherwise ->
+      throwError $
+        InferenceError ("Expected type " ++ show mt
+                        ++ ", got type Int")
+
+algM _ (BooleanExpression _) mt =
+  case mt of
+    MTVar tv ->
+      (pure . Substitution) $
+        HashMap.singleton tv (MTFnApp (TypeFunctionApplication TFBool []))
+    MTFnApp (TypeFunctionApplication TFBool []) ->
+      pure $ Substitution HashMap.empty
+    otherwise ->
+      throwError $
+        InferenceError ("Expected type " ++ show mt
+                        ++ ", got type Bool")
 
 
 data AlgTag = AlgW | AlgM
