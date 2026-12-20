@@ -82,7 +82,7 @@ eval' inp =
     Left (ParserError errMsg) -> "Parsing error:\n" ++ errMsg
     Right ("", ast) ->
       -- case runInference AlgW (Context HashMap.empty) ast of
-      case runInference AlgM (Context HashMap.empty) ast of
+      case runInference AlgM (Context HashMap.empty) ast of -- Pick one
         Left (InferenceError errMsg')
           -> "Inference error:\n" ++ errMsg'
         Right (_, mt)
