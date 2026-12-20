@@ -94,11 +94,11 @@ parseExpression =
   -- This is a more general case of parseVariableExpression:
   --   it handles application, and also just one variable
   --   (one variable is also an application!)
-  parseIntegerExpression
-  <|> parseBooleanExpression
-  <|> parseApplicationExpression
+  parseApplicationExpression
   <|> parseAbstractionExpression
   <|> parseLetExpression
+  <|> parseIntegerExpression
+  <|> parseBooleanExpression
   <|> (consumeLParen *> parseExpression <* consumeRParen) -- simple...?
 
 
@@ -194,10 +194,10 @@ parseNonZeroDigit :: Parser Char
 parseNonZeroDigit = Parser f where
   f input =
     case input of
-      [] -> Left (ParserError "Expected a digit")
+      [] -> Left (ParserError "Expected a digit, got none")
       ch : rest
-        | not $ isDigit ch -> Left (ParserError "Expected a digit")
-        | ch == '0'        -> Left (ParserError "Expected a non-zero")
+        | not $ isDigit ch -> Left (ParserError ("Expected a digit, got a non-digit " ++ show ch))
+        | ch == '0'        -> Left (ParserError "Expected a non-zero, got '0'")
         | otherwise        -> Right (rest, ch)
 
 consumeNumber :: Parser String

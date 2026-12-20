@@ -438,14 +438,14 @@ expectEndOfInput = Parser $ \input ->
   if null input then
     Right ("", ())
   else
-    Left (ParserError ("Expected end of file, got " ++ input))
+    Left (ParserError ("Expected end of file, got:\n  ..." ++ input))
 
 
 withContextOf :: String -> Parser alpha -> Parser alpha
 withContextOf info (Parser parserFunc) = Parser $ \input ->
   case parserFunc input of
     result@(Right _)       -> result
-    Left (ParserError err) -> Left (ParserError $ err ++ " (context: " ++ info ++ ")")
+    Left (ParserError err) -> Left (ParserError $ err ++ "\n  (context: " ++ info ++ ")")
 
 
 -- Must be a Parser String because we're checking strings against a given [String]

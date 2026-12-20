@@ -3,6 +3,7 @@ module HMTypes where
 import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Hashable (Hashable, hashWithSalt)
+import Data.List (intercalate)
 
 {-
  -
@@ -73,6 +74,28 @@ data Polytype
   = PTMono Monotype
   | PTForall TypeVariable Polytype
   deriving (Show, Eq)
+
+
+pprintMonotype :: Monotype -> String
+pprintPolytype :: Polytype -> String
+pprintMonotype (MTVar tv) = typeVariableName tv
+pprintMonotype
+  (MTFnApp (TypeFunctionApplication TFArrow mts)) =
+    "(" ++ (intercalate " -> " $ map pprintMonotype mts) ++ ")"
+
+pprintMonotype
+  (MTFnApp (TypeFunctionApplication TFList [mt])) =
+    "[ " ++ pprintMonotype mt ++ " ]"
+
+pprintMonotype
+  (MTFnApp (TypeFunctionApplication TFInt [])) = "Int"
+
+pprintMonotype
+  (MTFnApp (TypeFunctionApplication TFBool [])) = "Bool"
+
+pprintPolytype (PTMono mt) = pprintMonotype mt
+pprintPolytype (PTForall (TypeVariable _ tvName) pt) =
+  "forall " ++ tvName ++ ". " ++ pprintPolytype pt
 
 
 newtype Context = Context (HashMap Variable Polytype)

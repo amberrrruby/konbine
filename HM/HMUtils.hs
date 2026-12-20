@@ -239,9 +239,9 @@ unify t t' =
       if typeVariableOccursInMonotype tv t'
       then Left (InferenceError ("Failed occurs check:\n"
                                 ++ "type variable: "
-                                ++ show tv
+                                ++ pprintMonotype t
                                 ++ "\nand type function: "
-                                ++ show tfa))
+                                ++ pprintMonotype t'))
       else Right (Substitution (HashMap.singleton tv t'))
         -- case (ii)
 
