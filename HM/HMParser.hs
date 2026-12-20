@@ -4,19 +4,27 @@ import Konbine
 import HMTypes
 
 import Control.Applicative
-import Data.Char (isLower)
+import Data.Char (isAlpha, isAlphaNum, isDigit, isLower)
 
 
-banLetAndIn :: Parser String -> Parser String
-banLetAndIn = withReservedStrings ["let", "in"]
+banReserved :: Parser String -> Parser String
+banReserved = withReservedStrings ["let", "in", "true", "false"]
 
 
--- NOTE: simply only chars, so [a-z]+
 consumeIdentifier :: Parser String
 consumeIdentifier =
-  banLetAndIn
+  banReserved
   $ withContextOf "identifier"
-    $ consumeOneOrMoreCharsWhile isLower
+    $ ((:) <$> consumeOneAlphabeticChar <*> consumeZeroOrMoreCharsWhile (\ch -> isAlphaNum ch || ch == '_'))
+  where
+    consumeOneAlphabeticChar :: Parser Char
+    consumeOneAlphabeticChar = Parser $ \input ->
+      case input of
+      []        -> Left (ParserError "Expected an alphabetic character, got end of input")
+      ch : rest ->
+        if isAlpha ch
+          then Right (rest, ch)
+          else Left (ParserError ("Expected an alphabetic character, got: " ++ show ch))
 
 -- \x->e
 -- no enforced spacing here
@@ -59,6 +67,16 @@ consumeRParen =
   withContextOf "`)`"
   $ fmap (const ()) (consumeChar ')')
 
+consumeTrueKeyword :: Parser Expression
+consumeTrueKeyword =
+  withContextOf "`true` keyword"
+  $ fmap (const (BooleanExpression True)) (consumeString "true")
+
+consumeFalseKeyword :: Parser Expression
+consumeFalseKeyword =
+  withContextOf "`false` keyword"
+  $ fmap (const (BooleanExpression False)) (consumeString "false")
+
 
 ---------------
 -- Above are basically useful aliases.
@@ -76,9 +94,12 @@ parseExpression =
   -- This is a more general case of parseVariableExpression:
   --   it handles application, and also just one variable
   --   (one variable is also an application!)
-  parseApplicationExpression
+  parseIntegerExpression
+  <|> parseBooleanExpression
+  <|> parseApplicationExpression
   <|> parseAbstractionExpression
   <|> parseLetExpression
+  <|> (consumeLParen *> parseExpression <* consumeRParen) -- simple...?
 
 
 -- x
@@ -137,6 +158,13 @@ collectToApplicationExpression exprs
       (last exprs)
 
 
+parseAtomExpression :: Parser Expression
+parseAtomExpression =
+  parseIntegerExpression
+  <|> parseBooleanExpression
+  <|> parseVariableExpression
+  <|> (consumeLParen *> parseExpression <* consumeRParen)
+
 -- Because this can be INSIDE of a let assignment
 --   it should NOT just simply take care of trailing spaces
 --   because `in` of the let expression has to enforce 
@@ -144,8 +172,44 @@ collectToApplicationExpression exprs
 parseApplicationExpression :: Parser Expression
 parseApplicationExpression =
   collectToApplicationExpression
-  <$> parseOneOrMoreTimesOf
-    (consumeOptionalWhitespace *> parseVariableExpression)
+    -- (consumeOptionalWhitespace *> parseVariableExpression)
+    -- Above fails because before numbers and bools are added,
+    --   the only "atoms" are just variable expressions!
+    --
+    -- "e1 [, ei]*" pattern
+    <$>
+    ((:)
+      <$> (consumeOptionalWhitespace *> parseAtomExpression)
+        <*> (parseZeroOrMoreTimesOf
+          (consumeEnforcedWhitespace *> parseAtomExpression)))
+
+    -- some guy said: after learning haskell, the hardest
+    --   thing about haskell is how to indent to not make GHC
+    --   go angry
+
+
+
+-- Shamelessly stolen from JsonParser
+parseNonZeroDigit :: Parser Char
+parseNonZeroDigit = Parser f where
+  f input =
+    case input of
+      [] -> Left (ParserError "Expected a digit")
+      ch : rest
+        | not $ isDigit ch -> Left (ParserError "Expected a digit")
+        | ch == '0'        -> Left (ParserError "Expected a non-zero")
+        | otherwise        -> Right (rest, ch)
+
+consumeNumber :: Parser String
+consumeNumber = (const "0" <$> consumeChar '0')
+  <|> ((:) <$> parseNonZeroDigit <*> consumeZeroOrMoreCharsWhile isDigit)
+
+parseIntegerExpression :: Parser Expression
+parseIntegerExpression =
+  fmap (IntegerExpression . read) consumeNumber
+
+parseBooleanExpression :: Parser Expression
+parseBooleanExpression = consumeTrueKeyword <|> consumeFalseKeyword
 
 
 theParser :: Parser Expression

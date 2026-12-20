@@ -24,6 +24,8 @@ data Expression
   | ApplicationExpression { applFn :: Expression, applArg :: Expression }
   | AbstractionExpression { absParam :: Variable, absBody :: Expression }
   | LetExpression { letVar :: Variable, letValue :: Expression, letBody :: Expression }
+  | IntegerExpression { num :: Integer }
+  | BooleanExpression { bool :: Bool }
   deriving (Show, Eq)
 
 {-

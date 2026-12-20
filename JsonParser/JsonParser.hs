@@ -46,11 +46,13 @@ consumeDigits = withContextOf "digits" $ consumeOneOrMoreCharsWhile isDigit
 
 parseNonZeroDigit :: Parser Char
 parseNonZeroDigit = Parser f where
-  f input@(ch : rest)
-    | not $ isDigit ch = Left (ParserError "expected a digit")
-    | ch == '0'        = Left (ParserError "expected a non-zero")
-    | input == []      = Left (ParserError "expected a digit")
-    | otherwise        = Right (rest, ch)
+  f input =
+    case input of
+      [] -> Left (ParserError "Expected a digit")
+      ch : rest
+        | not $ isDigit ch -> Left (ParserError "Expected a digit")
+        | ch == '0'        -> Left (ParserError "Expected a non-zero")
+        | otherwise        -> Right (rest, ch)
 
 
 -- NOTE: made this a stricter version: no trailing zeros
