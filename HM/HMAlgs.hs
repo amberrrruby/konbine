@@ -152,6 +152,106 @@ algW context (LetExpression x e1 e2) = do
   pure $ (composeSubst s1 s2, tau2)
 
 
+{-
+ -
+ - Algorithm M now.
+ - The signature is different here - algorithm M is more like
+ -   a "checking algorithm" more than a "deducing algorithm"
+ -   compared to W.
+ -
+ - "Tell me, if this expression is this type under this
+ -   context, is there a substitution I apply to get that?
+ -   (If there is, what's the substitution?)"
+ -
+ - Similarly:
+ - * x is a type variable
+ - * e1 e2 are expressions
+ - * tau1, tau2 are types
+ -
+ - i. algM c x mt:
+ -      first look up the type of x in c, and throw if no
+ -        type mapping exists
+ -
+ -    > tau = c[x]
+ -
+ -      don't forget!
+ -      instantiate tau if tau is a quantified polytype.
+ -
+ -    > instTau = instantiateQuantified [] tau
+ -
+ -      then we try to unify mt with instTau - that will tell
+ -        us if there's a substitution
+ -
+ -    > return unify mt instTau
+ -
+ - ii. algM c (e1 e2) mt:
+ -       e1 must be a function here!
+ -       so we set the type of e1 to be tau1 -> mt for some
+ -         tau1, then recurse on e1 with that type.
+ -
+ -     > tau2 = newTypeVar
+ -     > s1 = algM c e1 `tau2 -> mt`
+ -     > newC = applySubstContext s1 c
+ -     > newTau2 = applySubstMonotypeTau2
+ -
+ -       note that tau2 is the type of e2!
+ -       then we simply infer the type for newTau2.
+ -
+ -     > s2 = algM newC e2 newTau2
+ -     > return s2 o s1
+ -
+ - iii. algM c (\x -> e) mt:
+ -        say \x -> e has type tau1 -> tau2
+ -        then mt must be something like expTau1 -> expTau2
+ -        we check if the two match - unify them.
+ -
+ -      > expTau1 = newTypeVar
+ -      > expTau2 = newTypeVar
+ -      > s1 = unify mt `expTau1 -> expTau2`
+ -      > newC = extendContext c (`x` -> expTau1)
+ -
+ -        then use the new context and apply alg M on e.
+ -
+ -      > s2 = algM newC e expTau2
+ -      > return s2 o s1
+ -
+ - iv. algM c (let x = e1 in e2) mt:
+ -       first thing we infer the type for e1 first.
+ -       note that it's e2 that is expected to take the
+ -         type of mt!
+ -
+ -     > tau1 = newTypeVar
+ -     > s1 = algM c e1 tau1
+ -     > newC = applySubstContext s1 c
+ -     > newTau1 = applySubstMonotype s1 tau1
+ -
+ -       and remember to generalize!
+ -
+ -     > genTau1 = generaliseMonotype newC newTau1
+ -
+ -       map x to this type, and simply recurse alg M on e2.
+ -
+ -     > newCWithGen = extendContext newC (`x` -> genTau1)
+ -     > return algM newCWithGen e2 mt
+ -
+ - -}
+
+algM :: Context -> Expression -> Monotype -> Inferred Substitution
+
+algM (Context context) (VariableExpression var) mt =
+  undefined
+
+algM (Context context) (ApplicationExpression e1 e2) mt =
+  undefined
+
+algM (Context context) (AbstractionExpression x e) mt =
+  undefined
+
+algM (Context context) (LetExpression x e1 e2) mt =
+  undefined
+
+
+
 runInference :: Context -> Expression -> Either InferenceError (Substitution, Monotype)
 runInference context expression =
   evalState (runExceptT (algW context expression)) 0
