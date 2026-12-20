@@ -192,7 +192,7 @@ algW context (LetExpression x e1 e2) = do
  -     > tau2 = newTypeVar
  -     > s1 = algM c e1 `tau2 -> mt`
  -     > newC = applySubstContext s1 c
- -     > newTau2 = applySubstMonotypeTau2
+ -     > newTau2 = applySubstMonotype s1 tau2
  -
  -       note that tau2 is the type of e2!
  -       then we simply infer the type for newTau2.
@@ -205,14 +205,20 @@ algW context (LetExpression x e1 e2) = do
  -        then mt must be something like expTau1 -> expTau2
  -        we check if the two match - unify them.
  -
- -      > expTau1 = newTypeVar
- -      > expTau2 = newTypeVar
- -      > s1 = unify mt `expTau1 -> expTau2`
- -      > newC = extendContext c (`x` -> expTau1)
+ -      > tau1 = newTypeVar
+ -      > tau2 = newTypeVar
+ -      > s1 = unify mt `tau1 -> tau2`
+ -
+ -        update the type variables and context!
+ -
+ -      > newTau1 = applySubstMonotype s1 tau1
+ -      > newTau2 = applySubstMonotype s1 tau2
+ -      > newC = applySubstContext s1 context
+ -      > contextWithX = extendContext c (`x` -> newTau1)
  -
  -        then use the new context and apply alg M on e.
  -
- -      > s2 = algM newC e expTau2
+ -      > s2 = algM contextWithX e newTau2
  -      > return s2 o s1
  -
  - iv. algM c (let x = e1 in e2) mt:
@@ -238,20 +244,76 @@ algW context (LetExpression x e1 e2) = do
 
 algM :: Context -> Expression -> Monotype -> Inferred Substitution
 
-algM (Context context) (VariableExpression var) mt =
-  undefined
+algM (Context context) (VariableExpression x@(Variable xName)) mt =
+  case HashMap.lookup x context of
+    Nothing ->
+      throwError $ InferenceError ("Variable unbound: " ++ xName)
+    Just pt -> do
+      instTau <- instantiateQuantified HashMap.empty pt
+      either throwError pure $ unify mt instTau
 
-algM (Context context) (ApplicationExpression e1 e2) mt =
-  undefined
+algM context (ApplicationExpression e1 e2) mt = do
+  tau2 <- newTypeVar
+  let mtTau2 = MTVar tau2
 
-algM (Context context) (AbstractionExpression x e) mt =
-  undefined
+  let expectedTau1 = MTFnApp (TypeFunctionApplication TFArrow [mtTau2, mt])
 
-algM (Context context) (LetExpression x e1 e2) mt =
-  undefined
+  s1 <- algM context e1 expectedTau1
+
+  let newC = applySubstContext s1 context
+  let newTau2 = applySubstMonotype s1 (MTVar tau2)
+
+  s2 <- algM newC e2 newTau2
+  pure $ composeSubst s1 s2
+
+algM context (AbstractionExpression x e) mt = do
+  tau1 <- newTypeVar
+  tau2 <- newTypeVar
+  let mtTau1 = MTVar tau1
+  let mtTau2 = MTVar tau2
+
+  s1 <- either throwError pure $
+    unify mt
+      (MTFnApp
+        (TypeFunctionApplication TFArrow [mtTau1, mtTau2]))
+
+  let newTau1 = applySubstMonotype s1 mtTau1
+  let newTau2 = applySubstMonotype s1 mtTau2
+  let newC = applySubstContext s1 context
+  let contextWithX = extendContext newC x (PTMono newTau1)
+
+  s2 <- algM contextWithX e newTau2
+  pure $ composeSubst s1 s2
+
+algM context (LetExpression x e1 e2) mt = do
+  tau1 <- newTypeVar
+  let mtTau1 = MTVar tau1
+  s1 <- algM context e1 mtTau1
+
+  let newC = applySubstContext s1 context
+  let newTau1 = applySubstMonotype s1 mtTau1
+  let genTau1 = generaliseMonotype newC newTau1
+
+  let newCWithGen = extendContext newC x genTau1
+
+  algM newCWithGen e2 mt
 
 
+data AlgTag = AlgW | AlgM
 
-runInference :: Context -> Expression -> Either InferenceError (Substitution, Monotype)
-runInference context expression =
+
+runInference :: AlgTag -> Context -> Expression -> Either InferenceError (Substitution, Monotype)
+runInference AlgW context expression =
   evalState (runExceptT (algW context expression)) 0
+
+runInference AlgM context expression =
+  evalState (runExceptT action) 0
+  where
+    action = do
+      topAlpha <- newTypeVarWithName "topAlpha"
+      let mtTopAlpha = MTVar topAlpha
+
+      subst <- algM context expression mtTopAlpha
+
+      let expectedType = applySubstMonotype subst mtTopAlpha
+      pure (subst, expectedType)
